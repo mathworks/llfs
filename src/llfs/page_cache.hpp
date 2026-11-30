@@ -414,7 +414,7 @@ class PageCache : public PageLoader
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline PageDeviceEntry* PageCache::get_device_for_page(PageId page_id)
+BATT_ALWAYS_INLINE PageDeviceEntry* PageCache::get_device_for_page(PageId page_id)
 {
   const page_device_id_int device_id = PageIdFactory::get_device_id(page_id);
   if (BATT_HINT_FALSE(device_id >= this->page_devices_.size())) {
@@ -426,7 +426,7 @@ BATT_ALWAYS_INLINE inline PageDeviceEntry* PageCache::get_device_for_page(PageId
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline Optional<PageId> PageCache::paired_page_id_for(
+BATT_ALWAYS_INLINE Optional<PageId> PageCache::paired_page_id_for(
     PageId src_page_id, const PageDevicePairing& pairing) const
 {
   const auto device_id = PageIdFactory::get_device_id(src_page_id);

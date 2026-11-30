@@ -9,7 +9,7 @@
 #include <llfs/system_config.hpp>
 //
 
-#include <sys/mman.h>
+#include <boost/interprocess/mapped_region.hpp>
 
 namespace llfs {
 
@@ -17,8 +17,7 @@ namespace llfs {
 //
 usize system_page_size()
 {
-  static const usize size = getpagesize();
-  return size;
+  return boost::interprocess::mapped_region::get_page_size();
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -

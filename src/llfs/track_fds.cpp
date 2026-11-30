@@ -107,7 +107,7 @@ StatusOr<std::set<int>> get_open_fds()
   std::filesystem::directory_iterator iter{dirpath, ec};
   if (ec) {
     LLFS_VLOG(1) << "failed to open '/proc/self/fd': " << ec.value() << ":" << ec.message();
-    return {};
+    return {batt::StatusCode::kUnknown};
   }
   LLFS_VLOG(1) << "open succeeded; gathering fds";
 

@@ -30,6 +30,7 @@
 #include <type_traits>
 
 namespace llfs {
+
 template <typename T, typename Src, typename PackedType = PackedTypeFor<T>>
 [[nodiscard]] StatusOr<T> read_object(Src* src, batt::StaticType<T>)
 {
@@ -41,10 +42,8 @@ template <typename T, typename Src, typename PackedType = PackedTypeFor<T>>
   return unpack_object(*packed_rec, src);
 }
 
-template <typename T, typename Dst,
-          typename Result = decltype(pack_object_to(
-              std::declval<T>(), std::declval<PackedTypeFor<T>*>(), std::declval<Dst*>()))>
-[[nodiscard]] Result pack_object(T&& obj, Dst* dst)
+template <typename T, typename Dst, typename Result>
+[[nodiscard]] Result pack_object_impl(T&& obj, Dst* dst)
 {
   // This is where the memory is allocated for Packed variant (like PackedEdit or equivalant
   // struct)
@@ -55,6 +54,14 @@ template <typename T, typename Dst,
 
   // Call variant specific packing logic
   return pack_object_to(BATT_FORWARD(obj), packed_rec, dst);
+}
+
+template <typename T, typename Dst,
+          typename Result = decltype(pack_object_to(
+              std::declval<T>(), std::declval<PackedTypeFor<T>*>(), std::declval<Dst*>()))>
+[[nodiscard]] Result pack_object(T&& obj, Dst* dst)
+{
+  return pack_object_impl<T, Dst, Result>(BATT_FORWARD(obj), dst);
 }
 
 template <typename T, typename Src,

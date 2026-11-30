@@ -10,6 +10,9 @@
 #ifndef LLFS_RING_BUFFER_HPP
 #define LLFS_RING_BUFFER_HPP
 
+#include <llfs/config.hpp>
+//
+#include <llfs/api_types.hpp>
 #include <llfs/buffer.hpp>
 #include <llfs/int_types.hpp>
 #include <llfs/status.hpp>
@@ -18,7 +21,9 @@
 #include <llfs/logging.hpp>
 
 #include <batteries/assert.hpp>
+#include <batteries/bit_ops/bit_count.hpp>
 #include <batteries/case_of.hpp>
+#include <batteries/double_mapped_buffer.hpp>
 #include <batteries/interval.hpp>
 #include <batteries/math.hpp>
 #include <batteries/small_vec.hpp>
@@ -27,7 +32,6 @@
 #include <boost/intrusive/slist.hpp>
 
 #include <stdio.h>
-#include <unistd.h>
 
 #include <cstddef>
 #include <mutex>
@@ -43,34 +47,6 @@ namespace llfs {
 class RingBuffer
 {
  public:
-  struct TempFile {
-    u64 byte_size;
-  };
-
-  struct NamedFile {
-    std::string file_name;
-    u64 byte_size;
-    i64 byte_offset = 0;
-    bool create = true;
-    bool truncate = true;
-  };
-
-  struct FileDescriptor {
-    int fd = -1;
-    FILE* fp = nullptr;
-    u64 byte_size = 0;
-    i64 byte_offset = 0;
-    bool truncate = true;
-    bool close = false;
-
-    // If true, RingBuffer::Impl objects created from this struct will be saved to a global pool for
-    // reuse, instead of being destroyed (un-mapping the memory regions and closing the fd).
-    //
-    bool cache_on_deallocate = false;
-  };
-
-  using Params = std::variant<TempFile, NamedFile, FileDescriptor>;
-
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 
   static constexpr usize kNumSubpools = 1024;
@@ -83,30 +59,15 @@ class RingBuffer
    */
   static void reset_pool();
 
-  static constexpr u16 pool_index_from_buffer_size(u64 size);
+  static constexpr u16 pool_index_from_buffer_size(BufferSize size);
 
-  static constexpr u64 buffer_size_from_pool_index(u16 index);
+  static constexpr BufferSize buffer_size_from_pool_index(u16 index);
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 
-  // Create a new RingBuffer using the prescribed method.
+  // Create a new RingBuffer with the given size.
   //
-  // `params` can be one of the following types:
-  //
-  // TempFile{.byte_size}
-  //   Create a new temp file with a unique name and the given size; the temp file is
-  //   automatically deleted when this RingBuffer is destroyed (closing the file descriptor).
-  //
-  // NamedFile{.file_name, .byte_size, .byte_offset, .create, .truncate}
-  //   Create or open the backing file at the given file name (path) and map the RingBuffer to the
-  //   given byte offset/size within that file.  If `create` is true, then the create flag is set
-  //   while opening the file.  If `truncate` is true, then the file is truncated at `size +
-  //   offset`.
-  //
-  // FileDescriptor{.fd, .byte_size, .byte_offset, .truncate, .close}
-  //   Map the given region of the file for which `fd` is an open descriptor.
-  //
-  explicit RingBuffer(const Params& params) noexcept;
+  explicit RingBuffer(BufferSize byte_size) noexcept;
 
   RingBuffer(const RingBuffer&) = delete;
   RingBuffer& operator=(const RingBuffer&) = delete;
@@ -120,10 +81,6 @@ class RingBuffer
   //
   usize size() const;
 
-  // The file descriptor of the open file backing the buffer.
-  //
-  int file_descriptor() const;
-
   // Return the contents of the buffer (mutable, read/write), shifted by the given offset.  The size
   // of the returned buffer will be equal to `this->size()`.
   //
@@ -134,14 +91,6 @@ class RingBuffer
   //
   ConstBuffer get(usize offset) const;
 
-  // Synchronize mapped region to backing file, including (inode) metadata.
-  //
-  Status sync();
-
-  // Synchronize mapped region to backing file, **DATA ONLY** (no metadata).
-  //
-  Status datasync();
-
   /*! \brief Returns the list of physical buffer offsets for a given logical offset interval,
    * splitting the interval if necessary to account for wrap-around.
    */
@@ -150,11 +99,11 @@ class RingBuffer
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
  private:
-  struct ImplNode;
+  struct Impl;
 
   /** \brief A linked list of ImplNodes; used to save/reuse resources in the pool.
    */
-  using ImplNodeList = boost::intrusive::slist<ImplNode,                            //
+  using ImplNodeList = boost::intrusive::slist<Impl,                                //
                                                boost::intrusive::cache_last<true>,  //
                                                boost::intrusive::constant_time_size<true>>;
   //----- --- -- -  -  -   -
@@ -162,49 +111,20 @@ class RingBuffer
    *
    * Instances of this class may be pooled for reuse.
    */
-  struct Impl {
-    /** \brief The _current_ size of the buffer.  This is 1/2 the size of the total mapped regions
-     * beginning at `this->memory_`.
+  struct Impl
+      : boost::intrusive::slist_base_hook<boost::intrusive::cache_last<true>,
+                                          boost::intrusive::constant_time_size<true>> {
+    /** \brief The process-unique identifier for this buffer.
      */
-    usize size_ = 0;
+    const i64 id_;
 
-    /** \brief The _original_ allocated size of the buffer.  This is 1/2 the size of the total
-     * available regions beginning at `this->memory_`.
+    /** \brief The buffer impl.
      */
-    usize capacity_ = 0;
-
-    /** \brief The file descriptor of the file backing the mapped regions.
-     */
-    int fd_ = -1;
-
-    /** \brief The FILE* for the file, if fopen (or similar) was used. (OPTIONAL)
-     */
-    FILE* fp_ = nullptr;
-
-    /** \brief The process-unique identifier used to generate a memfd file name.
-     */
-    i64 id_ = -1;
-
-    /** \brief The starting offset within the file to place the mapped region.
-     */
-    i64 offset_within_file_ = 0;
-
-    /** \brief Whether `this->fd_` should be closed when this Impl is destroyed.
-     */
-    bool close_fd_ = false;
-
-    /** \brief The beginning of the first mapped region of size `this->size_`.  This region is
-     * followed by a mirror of the same memory.
-     */
-    char* memory_ = nullptr;
+    batt::DoubleMappedBuffer buffer_;
 
     /** \brief Whether to save `this` to the global pool when the RingBuffer using it is done.
      */
-    bool cache_on_deallocate_ = false;
-
-    //+++++++++++-+-+--+----- --- -- -  -  -   -
-
-    static std::string memfd_name_from_id(i64 id) noexcept;
+    bool cache_on_deallocate_;
 
     //+++++++++++-+-+--+----- --- -- -  -  -   -
 
@@ -218,60 +138,14 @@ class RingBuffer
     Impl& operator=(const Impl&) = delete;
     //----- --- -- -  -  -   -
 
-    /** \brief Constructs an invalid Impl instance.
+    /** \brief Constructs a new Impl.
      */
-    Impl() = default;
-
-    /** \brief Creates a double-mapped ring buffer from the file described in `params`.
-     */
-    explicit Impl(const FileDescriptor& params, i64 id) noexcept;
-
-    /** \brief Moves other to a new Impl instance.  This will invalidate `other`.
-     */
-    Impl(Impl&& other) noexcept;
+    Impl(i64 id) noexcept;
 
     /** \brief Destroys the Impl; if still valid, this also unmaps the memory regions and possibly
      * closes the file descriptor as well.
      */
-    ~Impl() noexcept;
-
-    /** \brief Moves the memory region and file descriptor owned by `other` into this; this will
-     * release any resources previously held by `this` (as though the dtor had been called) and
-     * invalidate `other`.
-     *
-     * \return *this
-     */
-    Impl& operator=(Impl&& other) noexcept;
-
-    //+++++++++++-+-+--+----- --- -- -  -  -   -
-
-    std::string memfd_name() const noexcept;
-
-    void resize(usize new_size) noexcept;
-
-    void update_mapped_regions() noexcept;
-  };
-
-  //----- --- -- -  -  -   -
-  /** \brief A linked-list node wrapper around an Impl.
-   *
-   * Instances of this type are in-place constructed in the mapped memory region of an already
-   * allocated ring buffer Impl so they can be pushed onto the right size-specific linked list in
-   * the pool.
-   */
-  struct ImplNode
-      : boost::intrusive::slist_base_hook<boost::intrusive::cache_last<true>,
-                                          boost::intrusive::constant_time_size<true>> {
-    //----- --- -- -  -  -   -
-
-    // IMPORTANT: intentionally *not* defining ctor that takes Impl&&, as a safeguard against
-    // std::move/access bugs (move the impl, try to access impl.memory_, nullptr fault...)
-    //
-    ImplNode() = default;
-
-    /** \brief The cached resources.
-     */
-    Impl impl;
+    ~Impl() = default;
   };
 
   //----- --- -- -  -  -   -
@@ -295,14 +169,12 @@ class RingBuffer
     //----- --- -- -  -  -   -
 
     /** \brief Returns a freshly initialized Impl, if possible reusing resources from the pool.
-     *
-     * Only `params` with type TempFile will attempt to reuse a buffer from the pool.
      */
-    auto allocate(const Params& params) noexcept -> Impl;
+    auto allocate(BufferSize byte_size) noexcept -> StatusOr<Impl*>;
 
     /** \brief Inserts `impl` into the pool for future reuse.
      */
-    auto deallocate(Impl&& impl) noexcept -> void;
+    auto deallocate(Impl* impl) noexcept -> void;
 
     /** \brief Clears all cached buffers from the pool.
      */
@@ -323,20 +195,20 @@ class RingBuffer
 
   /** \brief The buffer/file resources in use by this RingBuffer.
    */
-  Impl impl_;
+  Impl* impl_;
 };
 
 //=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-inline /*static*/ constexpr u16 RingBuffer::pool_index_from_buffer_size(u64 size)
+inline /*static*/ constexpr u16 RingBuffer::pool_index_from_buffer_size(BufferSize size)
 {
-  const i32 lz = (i32)__builtin_clzll(size);
+  const i32 lz = batt::leading_zero_bits(size);
   const u64 all_bits = size << (lz - 1);
   constexpr u64 mask = ((u64{1} << 59) - 1);
   const u64 all_bits2 = (all_bits + mask) & ~mask;
-  const i32 lz2 = (i32)__builtin_clzll(all_bits2);
+  const i32 lz2 = batt::leading_zero_bits(all_bits2);
   const u64 all_bits3 = all_bits2 << lz2;
 
   const u16 bits = (all_bits3 >> 60) & 0xf;
@@ -349,12 +221,12 @@ inline /*static*/ constexpr u16 RingBuffer::pool_index_from_buffer_size(u64 size
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-inline /*static*/ constexpr u64 RingBuffer::buffer_size_from_pool_index(u16 index)
+inline /*static*/ constexpr BufferSize RingBuffer::buffer_size_from_pool_index(u16 index)
 {
   const i32 shift = (index >> 4) & 0x3f;
   const u64 bits = u64(index & 0xf);
 
-  return (bits << 60) >> shift;
+  return BufferSize{(bits << 60) >> shift};
 }
 
 }  // namespace llfs

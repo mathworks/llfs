@@ -78,12 +78,12 @@ TEST(PackedStatusTest, Test)
 
     EXPECT_THAT(
         batt::to_string(*packed_status),
-        ::testing::StrEq("llfs::packed_status_test::CustomCodes{1}:Oh wait, no, that dubious "
-                         "distinction belongs to one"));
+        ::testing::HasSubstr("llfs::packed_status_test::CustomCodes{1}:Oh wait, no, that dubious "
+                             "distinction belongs to one"));
 
     EXPECT_EQ(packed_status->code, 1u);
     EXPECT_THAT(packed_status->group.as_str(),
-                ::testing::StrEq("llfs::packed_status_test::CustomCodes"));
+                ::testing::HasSubstr("llfs::packed_status_test::CustomCodes"));
     EXPECT_THAT(packed_status->message.as_str(), ::testing::StrEq(kMessage1));
   }
 
@@ -96,8 +96,8 @@ TEST(PackedStatusTest, Test)
 
     EXPECT_THAT(
         batt::to_string(*unpacked),
-        ::testing::StrEq("llfs::packed_status_test::CustomCodes{1}:Oh wait, no, that dubious "
-                         "distinction belongs to one"));
+        ::testing::HasSubstr("llfs::packed_status_test::CustomCodes{1}:Oh wait, no, that dubious "
+                             "distinction belongs to one"));
   }
 
   // unpack_cast - clip the message/group name

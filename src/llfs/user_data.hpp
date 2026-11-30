@@ -57,10 +57,9 @@ class UserDataKey
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 
-class                             //
-    __attribute__((packed))       //
-    __attribute__((aligned(64)))  //
-    UserData
+#pragma pack(push, 1)
+
+class alignas(64) UserData
 {
  public:
   static constexpr usize kSize = batt::kCpuCacheLineSize;
@@ -136,6 +135,8 @@ class                             //
   usize key_id_ = null_user_data_key_id();
   UserDataDestructorFn* destructor_fn_ = nullptr;
 };
+
+#pragma pack(pop)
 
 }  // namespace llfs
 

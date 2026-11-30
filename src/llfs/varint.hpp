@@ -16,6 +16,7 @@
 #include <llfs/int_types.hpp>
 #include <llfs/optional.hpp>
 
+#include <batteries/bit_ops/bit_count.hpp>
 #include <batteries/static_assert.hpp>
 
 #include <limits>
@@ -27,7 +28,7 @@ namespace llfs {
  */
 inline constexpr usize packed_sizeof_varint(u64 n)
 {
-  return (n == 0) ? 1 : (64 - __builtin_clzll(n) + 6) / 7;
+  return (n == 0) ? 1 : (64 - batt::leading_zero_bits(n) + 6) / 7;
 }
 
 /** \brief Returns the maximum size of a packed varint for a fixed-size integer of the given number

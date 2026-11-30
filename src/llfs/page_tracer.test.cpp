@@ -51,7 +51,7 @@ TEST(PageTracerMockTest, TraceRefsRecursiveTest)
   //
   std::unordered_set<llfs::PageId, llfs::PageId::Hash> roots;
   usize num_nodes = 100;
-  std::mt19937 rng{num_nodes};
+  std::mt19937 rng{static_cast<u32>(num_nodes)};
 
   for (usize u = 1; u <= num_nodes; ++u) {
     roots.insert(llfs::PageId{u});
@@ -371,7 +371,7 @@ TEST_F(PageTracerTest, CachingPageTracerTest)
   //
   u64 num_pages_with_outgoing_refs = 0;
   for (usize i = 1; i < (this->page_device_capacity / 2); ++i) {
-    std::mt19937 rng{i};
+    std::mt19937 rng{static_cast<u32>(i)};
     std::vector<llfs::PageId> outgoing_refs;
     // Randomly generate outoing refs to the leaves we created above.
     //

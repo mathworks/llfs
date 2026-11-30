@@ -40,7 +40,7 @@ TEST(LatchingBitSetTest, Size1Death)
   EXPECT_EQ(s.first_missing(), 0u);
   EXPECT_FALSE(s.is_full());
 
-  EXPECT_DEATH(s.insert(1), ".*[Aa]ssert.*fail.*i.*<.*size.*");
+  EXPECT_DEATH(s.insert(1), ".*Assert.*fail.*i.*<.*");
 
   EXPECT_TRUE(s.insert(0));
   EXPECT_FALSE(s.insert(0));

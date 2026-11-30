@@ -11,8 +11,7 @@
 #define LLFS_IORING_LOG_DEVICE2_METRICS_HPP
 
 #include <llfs/config.hpp>
-
-#ifndef LLFS_DISABLE_IO_URING
+//
 
 #include <llfs/metrics.hpp>
 
@@ -88,7 +87,5 @@ struct IoRingLogDevice2Metrics {
 std::ostream& operator<<(std::ostream& out, const IoRingLogDevice2Metrics& t);
 
 }  //namespace llfs
-
-#endif  // LLFS_DISABLE_IO_URING
 
 #endif  // LLFS_IORING_LOG_DEVICE2_METRICS_HPP

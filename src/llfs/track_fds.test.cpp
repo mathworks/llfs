@@ -21,6 +21,9 @@ namespace {
 
 TEST(TrackFdsTest, Test)
 {
+#if BATT_PLATFORM_IS_WINDOWS
+  LLFS_LOG_WARNING() << "file descriptor tracking not supported on Windows (skipping test)";
+#else
   llfs::StatusOr<std::set<int>> fds = llfs::get_open_fds();
   ASSERT_TRUE(fds.ok()) << BATT_INSPECT(fds.status());
 
@@ -30,6 +33,7 @@ TEST(TrackFdsTest, Test)
   EXPECT_EQ(fds->count(2), 1u);
 
   LLFS_LOG_INFO() << batt::dump_range(*fds);
+#endif
 }
 
 }  // namespace

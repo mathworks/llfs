@@ -141,6 +141,9 @@ class LlfsConan(ConanFile):
 
     def package_info(self):
         self.cor.package_info_lib_default(self)
+        if self.settings.compiler == 'msvc':
+            self.cpp_info.cflags += ['-D_ENABLE_EXTENDED_ALIGNED_STORAGE']
+            self.cpp_info.cxxflags += ['-D_ENABLE_EXTENDED_ALIGNED_STORAGE']
 
     def package_id(self):
         self.cor.package_id_lib_default(self)

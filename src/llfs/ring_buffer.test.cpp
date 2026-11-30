@@ -13,6 +13,10 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <llfs/system_config.hpp>
+
+#include <batteries/bit_ops/bit_count.hpp>
+
 #include <bitset>
 #include <cstring>
 #include <random>
@@ -21,15 +25,18 @@ namespace {
 
 using namespace llfs::int_types;
 
+using llfs::BufferSize;
 using llfs::RingBuffer;
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 TEST(RingBufferTest, Test)
 {
-  RingBuffer rb{RingBuffer::TempFile{4096}};
+  const usize kMinBufferSize = llfs::system_page_size();
 
-  ASSERT_GE(rb.size(), 4096ul);
+  RingBuffer rb{BufferSize{kMinBufferSize}};
+
+  ASSERT_GE(rb.size(), kMinBufferSize);
 
   auto b = rb.get_mut(0);
   char* p = (char*)b.data();
@@ -43,20 +50,23 @@ TEST(RingBufferTest, Test)
 
   EXPECT_EQ(0, std::memcmp(b2.data(), kTestData, std::strlen(kTestData)));
 
-  using Interval = ::batt::Interval<::batt::isize>;
+  using Interval = ::batt::Interval<isize>;
 
   for (batt::isize wrap_count = 0; wrap_count < 3; ++wrap_count) {
-    EXPECT_THAT(
-        rb.physical_offsets_from_logical(Interval{59 + wrap_count * 4096, 298 + wrap_count * 4096}),
-        ::testing::ElementsAre(Interval{59, 298}));
+    EXPECT_THAT(rb.physical_offsets_from_logical(
+                    Interval{BATT_CHECKED_CAST(isize, 59 + wrap_count * kMinBufferSize),
+                             BATT_CHECKED_CAST(isize, 298 + wrap_count * kMinBufferSize)}),
+                ::testing::ElementsAre(Interval{59, 298}));
+
+    EXPECT_THAT(rb.physical_offsets_from_logical(Interval{
+                    BATT_CHECKED_CAST(isize, 789 + wrap_count * kMinBufferSize),
+                    BATT_CHECKED_CAST(isize, kMinBufferSize + wrap_count * kMinBufferSize)}),
+                ::testing::ElementsAre(Interval{789, (isize)kMinBufferSize}));
 
     EXPECT_THAT(rb.physical_offsets_from_logical(
-                    Interval{789 + wrap_count * 4096, 4096 + wrap_count * 4096}),
-                ::testing::ElementsAre(Interval{789, 4096}));
-
-    EXPECT_THAT(rb.physical_offsets_from_logical(
-                    Interval{789 + wrap_count * 4096, 4100 + wrap_count * 4096}),
-                ::testing::ElementsAre(Interval{789, 4096}, Interval{0, 4}));
+                    Interval{BATT_CHECKED_CAST(isize, 789 + wrap_count * kMinBufferSize),
+                             BATT_CHECKED_CAST(isize, 4 + (wrap_count + 1) * kMinBufferSize)}),
+                ::testing::ElementsAre(Interval{789, (isize)kMinBufferSize}, Interval{0, 4}));
   }
 }
 
@@ -64,6 +74,8 @@ TEST(RingBufferTest, Test)
 //
 TEST(RingBufferTest, PooledBuffers)
 {
+  const usize kMinBufferSize = llfs::system_page_size();
+
   const bool previously_enabled = RingBuffer::pool_enabled().exchange(true);
   auto on_scope_exit = batt::finally([&] {
     RingBuffer::pool_enabled().store(previously_enabled);
@@ -74,42 +86,42 @@ TEST(RingBufferTest, PooledBuffers)
     //
     RingBuffer::reset_pool();
 
-    void* ptr_4k = nullptr;
-    void* ptr_16k = nullptr;
+    void* ptr_min = nullptr;
+    void* ptr_min_x4 = nullptr;
     {
-      RingBuffer rb{RingBuffer::TempFile{4096}};
-      ptr_4k = rb.get_mut(0).data();
+      RingBuffer rb{BufferSize{kMinBufferSize}};
+      ptr_min = rb.get_mut(0).data();
     }
     {
-      RingBuffer rb{RingBuffer::TempFile{16384}};
-      ptr_16k = rb.get_mut(0).data();
+      RingBuffer rb{BufferSize{kMinBufferSize * 4}};
+      ptr_min_x4 = rb.get_mut(0).data();
     }
 
-    EXPECT_NE(ptr_4k, ptr_16k);
-    EXPECT_NE(ptr_4k, nullptr);
-    EXPECT_NE(ptr_16k, nullptr);
+    EXPECT_NE(ptr_min, ptr_min_x4);
+    EXPECT_NE(ptr_min, nullptr);
+    EXPECT_NE(ptr_min_x4, nullptr);
 
     // Verify that each are re-used from the pool.
     //
     for (usize i = 0; i < 10; ++i) {
       {
-        RingBuffer rb{RingBuffer::TempFile{4096}};
-        EXPECT_EQ(ptr_4k, rb.get_mut(0).data());
+        RingBuffer rb{BufferSize{kMinBufferSize}};
+        EXPECT_EQ(ptr_min, rb.get_mut(0).data());
       }
       {
-        RingBuffer rb{RingBuffer::TempFile{16384}};
-        EXPECT_EQ(ptr_16k, rb.get_mut(0).data());
+        RingBuffer rb{BufferSize{kMinBufferSize * 4}};
+        EXPECT_EQ(ptr_min_x4, rb.get_mut(0).data());
       }
     }
 
     // Exhaust the pool and force a realloc.
     //
     {
-      RingBuffer rb1{RingBuffer::TempFile{4096}};
-      EXPECT_EQ(ptr_4k, rb1.get_mut(0).data());
+      RingBuffer rb1{BufferSize{kMinBufferSize}};
+      EXPECT_EQ(ptr_min, rb1.get_mut(0).data());
 
-      RingBuffer rb2{RingBuffer::TempFile{4096}};
-      EXPECT_NE(ptr_4k, rb2.get_mut(0).data());
+      RingBuffer rb2{BufferSize{kMinBufferSize}};
+      EXPECT_NE(ptr_min, rb2.get_mut(0).data());
       EXPECT_NE(nullptr, rb2.get_mut(0).data());
     }
   }
@@ -119,7 +131,7 @@ TEST(RingBufferTest, PooledBuffers)
 //
 TEST(RingBufferTest, PoolIndex)
 {
-  const u16 index0 = RingBuffer::pool_index_from_buffer_size(0);
+  const u16 index0 = RingBuffer::pool_index_from_buffer_size(BufferSize{0});
 
   EXPECT_EQ(index0, (63 << 4)) << BATT_INSPECT(std::bitset<16>{index0});
   EXPECT_EQ(RingBuffer::buffer_size_from_pool_index(index0), 0u);
@@ -130,7 +142,7 @@ TEST(RingBufferTest, PoolIndex)
     for (usize i = 0; i < std::min<usize>(max_size * 2, 20 * 1000 * 1000); ++i) {
       u64 size = pick_size(rng);
 
-      u16 index = RingBuffer::pool_index_from_buffer_size(size);
+      u16 index = RingBuffer::pool_index_from_buffer_size(BufferSize{size});
 
       EXPECT_GE(index, 0);
       EXPECT_LT(index, RingBuffer::kNumSubpools);
@@ -138,7 +150,7 @@ TEST(RingBufferTest, PoolIndex)
       u64 normalized_size = RingBuffer::buffer_size_from_pool_index(index);
 
       ASSERT_GE(normalized_size, size) << BATT_INSPECT(index) << " " << std::bitset<12>{index};
-      ASSERT_LE(__builtin_popcountll(normalized_size), 4);
+      ASSERT_LE(batt::bit_count(normalized_size), 4);
     }
   }
 }

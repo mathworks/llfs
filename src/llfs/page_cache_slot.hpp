@@ -499,42 +499,42 @@ inline PageCacheSlot::Pool& PageCacheSlot::pool() const
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline PageId PageCacheSlot::key() const
+BATT_ALWAYS_INLINE PageId PageCacheSlot::key() const
 {
   return this->key_;
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline batt::Latch<std::shared_ptr<const PageView>>* PageCacheSlot::value()
+BATT_ALWAYS_INLINE batt::Latch<std::shared_ptr<const PageView>>* PageCacheSlot::value()
 {
   return this->p_value_;
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline bool PageCacheSlot::is_valid() const
+BATT_ALWAYS_INLINE bool PageCacheSlot::is_valid() const
 {
   return Self::is_valid(this->state_.load(std::memory_order_acquire));
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline bool PageCacheSlot::is_pinned() const
+BATT_ALWAYS_INLINE bool PageCacheSlot::is_pinned() const
 {
   return Self::is_pinned(this->state_.load(std::memory_order_acquire));
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline u64 PageCacheSlot::pin_count() const
+BATT_ALWAYS_INLINE u64 PageCacheSlot::pin_count() const
 {
   return Self::get_pin_count(this->state_.load(std::memory_order_acquire));
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline u64 PageCacheSlot::cache_slot_ref_count() const
+BATT_ALWAYS_INLINE u64 PageCacheSlot::cache_slot_ref_count() const
 {
 #if LLFS_PAGE_CACHE_SLOT_UPDATE_POOL_REF_COUNT
   return this->ref_count_.load(std::memory_order_acquire);
@@ -545,7 +545,7 @@ BATT_ALWAYS_INLINE inline u64 PageCacheSlot::cache_slot_ref_count() const
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline void PageCacheSlot::add_ref()
+BATT_ALWAYS_INLINE void PageCacheSlot::add_ref()
 {
 #if LLFS_PAGE_CACHE_SLOT_UPDATE_POOL_REF_COUNT
   [[maybe_unused]] const auto observed_count =
@@ -559,7 +559,7 @@ BATT_ALWAYS_INLINE inline void PageCacheSlot::add_ref()
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline void PageCacheSlot::remove_ref()
+BATT_ALWAYS_INLINE void PageCacheSlot::remove_ref()
 {
 #if LLFS_PAGE_CACHE_SLOT_UPDATE_POOL_REF_COUNT
   const auto observed_count = this->ref_count_.fetch_sub(1, std::memory_order_release);
@@ -575,7 +575,7 @@ BATT_ALWAYS_INLINE inline void PageCacheSlot::remove_ref()
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline void PageCacheSlot::extend_pin()
+BATT_ALWAYS_INLINE void PageCacheSlot::extend_pin()
 {
   if (PageCacheSlot::eviction_pause()) {
     return;
@@ -595,7 +595,7 @@ BATT_ALWAYS_INLINE inline void PageCacheSlot::extend_pin()
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline void PageCacheSlot::update_latest_use(i64 lru_priority)
+BATT_ALWAYS_INLINE void PageCacheSlot::update_latest_use(i64 lru_priority)
 {
   const i64 desired = std::max<i64>(lru_priority, 1);
   const i64 observed = this->latest_use_.load();
@@ -606,14 +606,14 @@ BATT_ALWAYS_INLINE inline void PageCacheSlot::update_latest_use(i64 lru_priority
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline void PageCacheSlot::set_obsolete_hint()
+BATT_ALWAYS_INLINE void PageCacheSlot::set_obsolete_hint()
 {
   this->latest_use_.store(0);
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline bool PageCacheSlot::expire()
+BATT_ALWAYS_INLINE bool PageCacheSlot::expire()
 {
   const i64 observed = this->latest_use_.fetch_sub(1);
   return observed <= 1;
@@ -621,14 +621,14 @@ BATT_ALWAYS_INLINE inline bool PageCacheSlot::expire()
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline i64 PageCacheSlot::get_latest_use() const
+BATT_ALWAYS_INLINE i64 PageCacheSlot::get_latest_use() const
 {
   return this->latest_use_.load();
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline void PageCacheSlot::release_pin()
+BATT_ALWAYS_INLINE void PageCacheSlot::release_pin()
 {
   if (PageCacheSlot::eviction_pause()) {
     return;
@@ -667,7 +667,7 @@ BATT_ALWAYS_INLINE inline void PageCacheSlot::release_pin()
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline void PageCacheSlot::set_valid()
+BATT_ALWAYS_INLINE void PageCacheSlot::set_valid()
 {
   const auto observed_state = this->state_.fetch_or(kValidMask, std::memory_order_release);
   LLFS_PAGE_CACHE_ASSERT(!Self::is_valid(observed_state))
@@ -710,9 +710,8 @@ namespace llfs {
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-BATT_ALWAYS_INLINE inline auto PageCacheSlot::acquire_pin(PageId key, IgnoreKey ignore_key,
-                                                          IgnoreGeneration ignore_generation)
-    -> PinnedRef
+BATT_ALWAYS_INLINE auto PageCacheSlot::acquire_pin(PageId key, IgnoreKey ignore_key,
+                                                   IgnoreGeneration ignore_generation) -> PinnedRef
 {
   if (PageCacheSlot::eviction_pause()) {
     return PinnedRef{this, CallerPromisesTheyAcquiredPinCount{}};

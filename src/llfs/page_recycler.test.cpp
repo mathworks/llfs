@@ -463,7 +463,7 @@ void PageRecyclerTest::run_crash_recovery_test()
             PageRecycler::default_max_buffered_page_count(options));
 
   for (u64 seed = 0; seed < 10000; ++seed) {
-    std::default_random_engine rng{seed};
+    std::default_random_engine rng{static_cast<u32>(seed)};
     for (usize i = 0; i < 10; ++i) {
       (void)rng();
     }
@@ -517,7 +517,7 @@ void PageRecyclerTest::run_crash_recovery_test()
         BATT_DEBUG_INFO("Test - recycle_pages");
         {
           StatusOr<slot_offset_type> recycle_status =
-              recycler.recycle_pages(to_recycle, this->get_next_unique_offset());
+              recycler.recycle_pages(as_slice(to_recycle), this->get_next_unique_offset());
 
           if (!recycle_status.ok()) {
             failed = true;

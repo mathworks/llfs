@@ -9,6 +9,8 @@
 #include <llfs/latching_bit_set.hpp>
 //
 
+#include <batteries/bit_ops/bit_count.hpp>
+
 namespace llfs {
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
@@ -86,7 +88,7 @@ usize LatchingBitSet::first_missing() const noexcept
       if (value == 0) {
         return 0;
       }
-      return __builtin_ctzll(~value);
+      return batt::trailing_zero_bits(~value);
     }();
 
     lower_bound = lower_bound * 64 + first_zero_bit;

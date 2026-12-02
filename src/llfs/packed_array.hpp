@@ -24,12 +24,53 @@ namespace llfs {
 
 //=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
 //
-template <typename T>
-struct PackedArray {
+struct PackedArrayBase {
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+
   little_u24 item_count;
   u8 pad;
   little_u32 size_in_bytes{0};
-  T items[0];
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+
+  PackedArrayBase(const PackedArrayBase&) = delete;
+  PackedArrayBase& operator=(const PackedArrayBase&) = delete;
+
+  //----- --- -- -  -  -   -
+
+  bool empty() const
+  {
+    return this->item_count == 0;
+  }
+
+  usize size() const
+  {
+    return this->item_count;
+  }
+
+  void initialize_size_in_bytes(usize size_in_bytes)
+  {
+    this->size_in_bytes = size_in_bytes;
+  }
+
+  Optional<usize> get_size_in_bytes() const
+  {
+    return this->size_in_bytes;
+  }
+};
+
+static_assert(sizeof(PackedArrayBase) == 8);
+
+//=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
+//
+template <typename T>
+struct PackedArray : PackedArrayBase {
+  //----- --- -- -  -  -   -
+  // It is illegal to declare a zero sized array; this struct, after the base struct, contains an
+  // array of T, whose length is equal to PackedArrayBase::item_count.
+  //
+  // T items[0];
+  //----- --- -- -  -  -   -
 
   // This struct must never be copied since that would invalidate `items`.
   //
@@ -41,7 +82,7 @@ struct PackedArray {
   using const_iterator = const T*;
 
   template <typename I>
-  void initialize(I count_arg)
+  void initialize(I count_arg) noexcept
   {
     BATT_SUPPRESS_IF_GCC("-Wstringop-overflow")
 
@@ -54,66 +95,65 @@ struct PackedArray {
     BATT_CHECK_EQ(count_arg, this->item_count.value());
   }
 
-  iterator begin()
+  T* mut_items() noexcept
   {
-    return &this->items[0];
-  }
-  iterator end()
-  {
-    return &this->items[this->item_count.value()];
-  }
-  const_iterator begin() const
-  {
-    return &this->items[0];
-  }
-  const_iterator end() const
-  {
-    return &this->items[this->item_count.value()];
+    return reinterpret_cast<T*>(this + 1);
   }
 
-  bool empty() const
+  const T* items() const noexcept
   {
-    return this->item_count == 0;
+    return reinterpret_cast<const T*>(this + 1);
   }
 
-  const T& front() const
+  T& operator[](usize index) noexcept
   {
-    return this->items[0];
+    return *(this->mut_items() + index);
   }
 
-  const T& back() const
+  const T& operator[](usize index) const noexcept
   {
-    return this->items[this->item_count - 1];
+    return *(this->items() + index);
   }
 
-  T* data()
+  iterator begin() noexcept
   {
-    return this->items;
+    return this->mut_items();
   }
 
-  const T* data() const
+  iterator end() noexcept
   {
-    return this->items;
+    return this->mut_items() + this->item_count.value();
   }
 
-  usize size() const
+  const_iterator begin() const noexcept
   {
-    return this->item_count;
+    return this->items();
   }
 
-  BATT_SUPPRESS_IF_GCC("-Warray-bounds")
-
-  T& operator[](usize index)
+  const_iterator end() const noexcept
   {
-    return this->items[index];
+    return this->items() + this->item_count.value();
   }
 
-  const T& operator[](usize index) const
+  const T& front() const noexcept
   {
-    return this->items[index];
+    return *this->items();
   }
 
-  BATT_UNSUPPRESS_IF_GCC()
+  const T& back() const noexcept
+  {
+    return this->operator[](this->item_count - 1);
+  }
+
+  T* data() noexcept
+  {
+    return this->mut_items();
+  }
+
+  const T* data() const noexcept
+  {
+    return this->items();
+  }
 
   auto debug_dump(const void* base) const
   {
@@ -128,16 +168,6 @@ struct PackedArray {
 
       out << "} PackedArray;" << std::endl;
     };
-  }
-
-  void initialize_size_in_bytes(usize size_in_bytes)
-  {
-    this->size_in_bytes = size_in_bytes;
-  }
-
-  Optional<usize> get_size_in_bytes() const
-  {
-    return this->size_in_bytes;
   }
 };
 

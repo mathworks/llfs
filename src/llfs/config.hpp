@@ -13,10 +13,15 @@
 #include <llfs/constants.hpp>
 #include <llfs/int_types.hpp>
 
+#include <batteries/config.hpp>
 #include <batteries/static_assert.hpp>
 #include <batteries/strong_typedef.hpp>
 
 #include <atomic>
+
+#if BATT_COMPILER_IS_MSVC && !defined(_ENABLE_EXTENDED_ALIGNED_STORAGE)
+#error LLFS requires _ENABLE_EXTENDED_ALIGNED_STORAGE to be defined for MSVC!
+#endif
 
 namespace llfs {
 
@@ -32,12 +37,6 @@ namespace llfs {
 #define LLFS_PLATFORM_IS_LINUX 1
 #else
 #undef LLFS_PLATFORM_IS_LINUX
-#endif
-
-//=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
-
-#if !LLFS_PLATFORM_IS_LINUX
-#define LLFS_DISABLE_IO_URING 1
 #endif
 
 //=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------

@@ -94,7 +94,7 @@ slot_offset_type MemoryLogStorageDriver::flush_up_to_offset(slot_offset_type off
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 /*explicit*/ MemoryLogDevice::MemoryLogDevice(usize size) noexcept
-    : BasicRingBufferLogDevice<MemoryLogStorageDriver>{RingBuffer::TempFile{size}}
+    : BasicRingBufferLogDevice<MemoryLogStorageDriver>{BufferSize{size}}
 {
 }
 
@@ -102,7 +102,7 @@ slot_offset_type MemoryLogStorageDriver::flush_up_to_offset(slot_offset_type off
 //
 /*explicit*/ MemoryLogDevice::MemoryLogDevice(usize size, const LogDeviceSnapshot& snapshot,
                                               LogReadMode mode) noexcept
-    : BasicRingBufferLogDevice<MemoryLogStorageDriver>{RingBuffer::TempFile{size}}
+    : BasicRingBufferLogDevice<MemoryLogStorageDriver>{BufferSize{size}}
 {
   this->restore_snapshot(snapshot, mode);
 }
@@ -143,7 +143,7 @@ void MemoryLogDevice::restore_snapshot(const LogDeviceSnapshot& snapshot, LogRea
 StatusOr<std::unique_ptr<LogDevice>> MemoryLogDeviceFactory::open_log_device(
     const LogScanFn& scan_fn) /*override*/
 {
-  auto instance = std::make_unique<MemoryLogDevice>(this->size_);
+  auto instance = std::make_unique<MemoryLogDevice>(BufferSize{this->size_});
 
   auto scan_status =
       scan_fn(*instance->new_reader(/*slot_lower_bound=*/None, LogReadMode::kDurable));

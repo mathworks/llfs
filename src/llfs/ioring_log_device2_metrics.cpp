@@ -9,8 +9,6 @@
 #include <llfs/ioring_log_device2_metrics.hpp>
 //
 
-#ifndef LLFS_DISABLE_IO_URING
-
 #include <batteries/operators.hpp>
 #include <batteries/utility.hpp>
 
@@ -73,5 +71,3 @@ void IoRingLogDevice2Metrics::unexport_from(MetricRegistry& registry) noexcept
 }
 
 }  //namespace llfs
-
-#endif  // LLFS_DISABLE_IO_URING

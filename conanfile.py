@@ -9,6 +9,10 @@ import io, os, platform, shlex, subprocess, sys
 from conan import ConanFile
 from conan.errors import ConanInvalidConfiguration
 from conan.tools.scm import Version
+from conan.tools.cmake import (CMake,
+                               CMakeDeps,
+                               CMakeToolchain,
+                               cmake_layout)
 from conan.tools.files import copy
 
 from cor_recipe_utils_version import COR_RECIPE_UTILS_VERSION
@@ -106,7 +110,7 @@ class LlfsConan(ConanFile):
 
         self.test_requires("gtest/[>=1.16.0 <2]")
 
-        if platform.system() == "Linux":
+        if self.settings.os == "Linux":
             self.requires("liburing/[>=2.11 <3]", **VISIBLE)
             self.requires("libfuse/[>=3.16.2 <4]", **VISIBLE)
             self.requires("libunwind/[>=1.8.1 <2]", **VISIBLE)
@@ -126,7 +130,10 @@ class LlfsConan(ConanFile):
         self.cor.generate_cmake_default(self)
 
     def build(self):
-        self.cor.build_cmake_default(self)
+        #self.cor.build_cmake_default(self)
+        cmake = CMake(self)
+        cmake.configure()
+        cmake._build(env=["conanbuild"])
 
     def package(self):
         self.cor.package_cmake_install(self)
@@ -134,13 +141,35 @@ class LlfsConan(ConanFile):
         if self.options.package_tests:
             src_build = self.build_folder
             dst_bin = os.path.join(self.package_folder, "bin")
-            exe_ext = '.exe' if platform.system().lower() == 'windows' else ''
+            exe_ext = '.exe' if self.settings.os == 'Windows' else ''
             for pattern in [f'*_Test{exe_ext}', f'*_Benchmark{exe_ext}']:
                 copy(self, pattern, src=src_build, dst=dst_bin, keep_path=False)
 
 
     def package_info(self):
-        self.cor.package_info_lib_default(self)
+        #----- --- -- -  -  -   -
+        # TODO [tastolfi 2026-12-02] FIX:
+        #self.cor.package_info_lib_default(self)
+        #
+        if hasattr(self, "_get_cxx_flags"):
+            # pylint: disable=protected-access
+            self.cpp_info.cxxflags = list(self._get_cxx_flags())
+
+        self.cpp_info.names["pkg_config"] = self.name
+
+        if self.settings.os == 'Linux':
+            # In order properly resolve names for stack traces, we must link 'dl'
+            #
+            self.cpp_info.system_libs = ["dl"]
+
+        self.cpp_info.libs = [self.name]
+        #
+        #----- --- -- -  -  -   -
+
+        if self.settings.compiler == 'msvc':
+            self.cpp_info.cflags += ['-D_ENABLE_EXTENDED_ALIGNED_STORAGE']
+            self.cpp_info.cxxflags += ['-D_ENABLE_EXTENDED_ALIGNED_STORAGE']
+
 
     def package_id(self):
         self.cor.package_id_lib_default(self)
@@ -148,7 +177,7 @@ class LlfsConan(ConanFile):
     #+++++++++++-+-+--+----- --- -- -  -  -   -
 
     def validate_build(self):
-        if self.settings.compiler == "gcc" and platform.system().lower() == "linux":
+        if self.settings.compiler == "gcc" and self.settings.os == "Linux":
             out_capture = io.StringIO()
             from_conf = self.conf.get('tools.build:compiler_executables')
             cc_name = (

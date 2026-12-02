@@ -22,7 +22,7 @@
 namespace llfs {
 
 struct LogStorageDriverContext {
-  explicit LogStorageDriverContext(const RingBuffer::Params& params) noexcept : buffer_{params}
+  explicit LogStorageDriverContext(BufferSize byte_size) noexcept : buffer_{byte_size}
   {
   }
 

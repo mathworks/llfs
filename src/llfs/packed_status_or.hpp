@@ -84,9 +84,40 @@ usize packed_sizeof(const batt::StatusOr<T>& status_or)
   }
 }
 
+}  // namespace llfs
+
+//#=##=##=#==#=#==#===#+==#+==========+==+=+=+=+=+=++=+++=+++++=-++++=-+++++++++++
+
+namespace batt {
+
+template <typename T, typename PackedT = ::llfs::PackedTypeFor<T>>
+[[maybe_unused]] inline ::batt::StaticType<::llfs::PackedStatusOr<PackedT>> llfs_packed_type_for(
+    ::batt::StaticType<StatusOr<T>>)
+{
+  return {};
+}
+
+}  // namespace batt
+
+//#=##=##=#==#=#==#===#+==#+==========+==+=+=+=+=+=++=+++=+++++=-++++=-+++++++++++
+
+static_assert(std::is_same_v<llfs::PackedTypeFor<batt::StatusOr<batt::Status>>,
+                             llfs::PackedStatusOr<llfs::PackedStatus>>);
+
+static_assert(std::is_same_v<llfs::PackedTypeFor<batt::StatusOr<llfs::little_u64>>,
+                             llfs::PackedStatusOr<llfs::little_u64>>);
+
+static_assert(std::is_same_v<llfs::PackedTypeFor<const batt::StatusOr<llfs::little_u64>&>,
+                             llfs::PackedStatusOr<llfs::little_u64>>);
+
+namespace llfs {
+
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 // TODO [tastolfi 2022-11-04] unpack_object
+
+template <typename T, typename Dst, typename Result>
+[[nodiscard]] Result pack_object_impl(T&& obj, Dst* dst);
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
@@ -97,7 +128,7 @@ PackedStatusOr<PackedT>* pack_object_to(const batt::StatusOr<T>& object,
   if (object.ok()) {
     packed_object->ok = 1;
 
-    if (pack_object(*object, packer) == nullptr) {
+    if (pack_object_impl<const T&, DataPacker, PackedT*>(*object, packer) == nullptr) {
       return nullptr;
     }
   } else {
@@ -109,6 +140,15 @@ PackedStatusOr<PackedT>* pack_object_to(const batt::StatusOr<T>& object,
   }
 
   return packed_object;
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+template <typename T, typename Dst>
+inline PackedStatusOr<PackedTypeFor<T>>* pack_object(const batt::StatusOr<T>& object, Dst* dst)
+{
+  return pack_object_impl<const batt::StatusOr<T>&, Dst, PackedStatusOr<PackedTypeFor<T>>*>(object,
+                                                                                            dst);
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
@@ -139,28 +179,5 @@ batt::Status validate_packed_value(const llfs::PackedStatusOr<T>& packed, const 
 }
 
 }  // namespace llfs
-
-//#=##=##=#==#=#==#===#+==#+==========+==+=+=+=+=+=++=+++=+++++=-++++=-+++++++++++
-
-namespace batt {
-
-template <typename T, typename PackedT = ::llfs::PackedTypeFor<T>>
-[[maybe_unused]] inline ::batt::StaticType<::llfs::PackedStatusOr<PackedT>> llfs_packed_type_for(
-    ::batt::StaticType<StatusOr<T>>)
-{
-  return {};
-}
-
-}  // namespace batt
-
-//#=##=##=#==#=#==#===#+==#+==========+==+=+=+=+=+=++=+++=+++++=-++++=-+++++++++++
-
-static_assert(std::is_same_v<llfs::PackedTypeFor<batt::StatusOr<batt::Status>>,
-                             llfs::PackedStatusOr<llfs::PackedStatus>>,
-              "");
-
-static_assert(std::is_same_v<llfs::PackedTypeFor<batt::StatusOr<llfs::little_u64>>,
-                             llfs::PackedStatusOr<llfs::little_u64>>,
-              "");
 
 #endif  // LLFS_PACKED_STATUS_OR_HPP

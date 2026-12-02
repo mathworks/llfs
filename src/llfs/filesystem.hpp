@@ -84,6 +84,10 @@ Status update_file_status_flags(int fd, EnableFileFlags enable_flags,
 
 Status enable_raw_io_fd(int fd, bool enabled = true);
 
+Status file_sync_fd(int fd);
+
+Status file_sync_data_fd(int fd);
+
 }  // namespace llfs
 
 #endif  // LLFS_FILESYSTEM_HPP

@@ -12,7 +12,7 @@
 
 #include <llfs/int_types.hpp>
 
-#include <boost/operators.hpp>
+#include <batteries/operators.hpp>
 
 #include <functional>
 #include <string>
@@ -20,9 +20,7 @@
 
 namespace llfs {
 
-struct PageLayoutId
-    : boost::totally_ordered<PageLayoutId>
-    , boost::equality_comparable<PageLayoutId> {
+struct PageLayoutId {
   static constexpr usize kMaxSize = 8;
 
   u8 value[kMaxSize];
@@ -88,6 +86,9 @@ inline bool operator<(const PageLayoutId& l, const PageLayoutId& r)
 {
   return std::memcmp(l.value, r.value, sizeof(l.value)) < 0;
 }
+
+BATT_TOTALLY_ORDERED((inline), PageLayoutId, PageLayoutId)
+BATT_EQUALITY_COMPARABLE((inline), PageLayoutId, PageLayoutId)
 
 }  // namespace llfs
 

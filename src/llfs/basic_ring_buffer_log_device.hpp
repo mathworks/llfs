@@ -35,11 +35,11 @@ class BasicRingBufferLogDevice
 
   class WriterImpl;
 
-  explicit BasicRingBufferLogDevice(const RingBuffer::Params& params) noexcept;
+  explicit BasicRingBufferLogDevice(BufferSize byte_size) noexcept;
 
-  template <typename... Args, typename = batt::EnableIfNoShadow<
-                                  BasicRingBufferLogDevice, const RingBuffer::Params&, Args&&...>>
-  explicit BasicRingBufferLogDevice(const RingBuffer::Params& params, Args&&... args) noexcept;
+  template <typename... Args,
+            typename = batt::EnableIfNoShadow<BasicRingBufferLogDevice, BufferSize, Args&&...>>
+  explicit BasicRingBufferLogDevice(BufferSize byte_size, Args&&... args) noexcept;
 
   ~BasicRingBufferLogDevice() noexcept;
 
@@ -95,17 +95,16 @@ class BasicRingBufferLogDevice
 //
 
 template <class Impl>
-inline BasicRingBufferLogDevice<Impl>::BasicRingBufferLogDevice(
-    const RingBuffer::Params& params) noexcept
-    : LogStorageDriverContext{params}
+inline BasicRingBufferLogDevice<Impl>::BasicRingBufferLogDevice(BufferSize byte_size) noexcept
+    : LogStorageDriverContext{byte_size}
 {
 }
 
 template <class Impl>
 template <typename... Args, typename>
-inline BasicRingBufferLogDevice<Impl>::BasicRingBufferLogDevice(const RingBuffer::Params& params,
+inline BasicRingBufferLogDevice<Impl>::BasicRingBufferLogDevice(BufferSize byte_size,
                                                                 Args&&... args) noexcept
-    : LogStorageDriverContext{params}
+    : LogStorageDriverContext{byte_size}
     , driver_{*this, BATT_FORWARD(args)...}
 {
 }
@@ -161,7 +160,7 @@ inline std::unique_ptr<LogDevice::Reader> BasicRingBufferLogDevice<Impl>::new_re
 template <class Impl>
 inline SlotRange BasicRingBufferLogDevice<Impl>::slot_range(LogReadMode mode)
 {
-  if (mode == LogReadMode ::kDurable) {
+  if (mode == LogReadMode::kDurable) {
     return SlotRange{this->driver_.get_trim_pos(), this->driver_.get_flush_pos()};
   }
   return SlotRange{this->driver_.get_trim_pos(), this->driver_.get_commit_pos()};

@@ -39,7 +39,7 @@ template <typename Rng>
 std::string make_random_word(Rng& rng)
 {
   static std::exponential_distribution<> pick_negative_len;
-  static std::uniform_int_distribution<char> pick_letter('a', 'z');
+  static std::uniform_int_distribution<i32> pick_letter((i32)'a', (i32)'z');
 
   static constexpr double kMaxLen = 12;
 
@@ -47,7 +47,7 @@ std::string make_random_word(Rng& rng)
   usize len = kMaxLen - nl + 1;
   std::ostringstream oss;
   for (usize i = 0; i < len; ++i) {
-    oss << pick_letter(rng);
+    oss << (char)pick_letter(rng);
   }
   return std::move(oss).str();
 }
@@ -67,7 +67,7 @@ TEST(BloomFilterTest, RandomItems)
   // Generate random data for the tests.
   //
   for (usize r = 1; r <= 3; ++r) {
-    std::default_random_engine rng{15485863 /*(1M-th prime)*/ * r};
+    std::default_random_engine rng{static_cast<u32>(15485863 /*(1M-th prime)*/ * r)};
 
     {
       std::vector<std::string> items;

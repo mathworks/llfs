@@ -167,7 +167,7 @@ TEST(PageAllocatorTest, LogCrashRecovery)
 
   for (u64 seed = kStartSeed; seed < kEndSeed; ++seed) {
     LLFS_VLOG_EVERY_N(1, 1000) << BATT_INSPECT(seed);
-    std::default_random_engine rng{seed};
+    std::default_random_engine rng{static_cast<u32>(seed)};
     for (usize i = 0; i < 19; ++i) {
       (void)rng();
     }
@@ -650,7 +650,7 @@ class PageAllocatorModel
   void client_task_main(usize client_i)
   {
     ([&]() -> Status {
-      std::default_random_engine rng{client_i};
+      std::default_random_engine rng{static_cast<u32>(client_i)};
 
       const boost::uuids::uuid user_id = kSimUuids[client_i];
 

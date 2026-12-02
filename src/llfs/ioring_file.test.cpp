@@ -20,11 +20,104 @@ namespace {
 
 using namespace llfs::int_types;
 
+using llfs::IoRing;
+using llfs::ScopedIoRing;
 using llfs::Status;
 using llfs::StatusOr;
 
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+TEST(IoringFileTest, OpenOk)
+{
+  StatusOr<ScopedIoRing> scoped_io_ring =
+      ScopedIoRing::make_new(llfs::MaxQueueDepth{256}, llfs::ThreadPoolSize{1});
+
+  ASSERT_TRUE(scoped_io_ring.ok()) << BATT_INSPECT(scoped_io_ring.status());
+
+  StatusOr<IoRing::File> open_result =
+      IoRing::File::open(scoped_io_ring->get_io_ring(), __FILE__, llfs::OpenRawIO{false});
+
+  ASSERT_TRUE(open_result.ok()) << BATT_INSPECT(open_result.status());
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+TEST(IoringFileTest, OpenFail)
+{
+  StatusOr<ScopedIoRing> scoped_io_ring =
+      ScopedIoRing::make_new(llfs::MaxQueueDepth{256}, llfs::ThreadPoolSize{1});
+
+  ASSERT_TRUE(scoped_io_ring.ok()) << BATT_INSPECT(scoped_io_ring.status());
+
+  StatusOr<IoRing::File> open_result =
+      IoRing::File::open(scoped_io_ring->get_io_ring(), "crazy_not_there_BLAHBLAH_noexst.NOPE",
+                         llfs::OpenRawIO{false});
+
+  ASSERT_FALSE(open_result.ok());
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+TEST(IoringFileTest, ReadAll)
+{
+  StatusOr<ScopedIoRing> scoped_io_ring =
+      ScopedIoRing::make_new(llfs::MaxQueueDepth{256}, llfs::ThreadPoolSize{1});
+
+  ASSERT_TRUE(scoped_io_ring.ok()) << BATT_INSPECT(scoped_io_ring.status());
+
+  StatusOr<IoRing::File> open_result =
+      IoRing::File::open(scoped_io_ring->get_io_ring(), __FILE__, llfs::OpenRawIO{false});
+
+  ASSERT_TRUE(open_result.ok()) << BATT_INSPECT(open_result.status());
+
+  IoRing::File& file = *open_result;
+  std::vector<char> buffer(512);
+  Status read_status = file.read_all(0, batt::MutableBuffer{buffer.data(), buffer.size()});
+
+  ASSERT_TRUE(read_status.ok()) << BATT_INSPECT(read_status);
+
+  EXPECT_THAT((std::string{buffer.data(), buffer.size()}),
+              ::testing::HasSubstr("Part of the LLFS Project"));
+}
+
+#if 0
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+TEST(IoringFileTest, ReadAllRegistered)
+{
+  StatusOr<ScopedIoRing> scoped_io_ring =
+      ScopedIoRing::make_new(llfs::MaxQueueDepth{256}, llfs::ThreadPoolSize{1});
+
+  ASSERT_TRUE(scoped_io_ring.ok()) << BATT_INSPECT(scoped_io_ring.status());
+
+  ASSERT_TRUE(scoped_io_ring->get_io_ring().register_buffers
+
+  std::vector<char> buffer(512);
+	      
+  StatusOr<IoRing::File> open_result = 
+      IoRing::File::open(scoped_io_ring->get_io_ring(), __FILE__, llfs::OpenRawIO{false});
+
+  ASSERT_TRUE(open_result.ok()) << BATT_INSPECT(open_result.status());
+
+  IoRing::File& file = *open_result;
+  Status read_status = file.read_all(0, batt::MutableBuffer{buffer.data(), buffer.size()});
+
+  ASSERT_TRUE(read_status.ok()) << BATT_INSPECT(read_status);
+
+  EXPECT_THAT((std::string{buffer.data(), buffer.size()}),
+              ::testing::HasSubstr("Part of the LLFS Project"));
+}
+#endif
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
 TEST(IoringFileTest, FdLeakTest)
 {
+#if BATT_PLATFORM_IS_WINDOWS
+
+  std::cerr << "fd tracking not supported on Windows; skipping test\n";
+
+#else
   bool saved = llfs::set_fd_tracking_enabled(true);
   auto on_scope_exit = batt::finally([&] {
     llfs::set_fd_tracking_enabled(saved);
@@ -61,6 +154,7 @@ TEST(IoringFileTest, FdLeakTest)
     EXPECT_EQ(before_fds, after_fds)
         << BATT_INSPECT_RANGE(*before_fds) << BATT_INSPECT_RANGE(*after_fds) << BATT_INSPECT(i);
   }
+#endif
 }
 
 }  // namespace

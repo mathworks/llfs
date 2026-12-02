@@ -114,8 +114,8 @@ StatusOr<PageCacheConfigFile> read_page_cache_config_file(std::string_view filen
   StatusOr<int> fd = open_file_read_only(filename);
   BATT_REQUIRE_OK(fd);
 
-  const auto close_fd = batt::finally([fd] {
-    ::close(*fd);
+  const auto defer_close_fd = batt::finally([fd] {
+    close_fd(*fd).IgnoreError();
   });
 
   // Get the file size and allocate a buffer to hold the current config.
@@ -152,8 +152,8 @@ Status write_page_cache_config_file(std::string_view filename,
   StatusOr<int> fd = open_file_read_write(filename, OpenForAppend{false});
   BATT_REQUIRE_OK(fd);
 
-  const auto close_fd = batt::finally([fd] {
-    ::close(*fd);
+  const auto defer_close_fd = batt::finally([fd] {
+    close_fd(*fd).IgnoreError();
   });
 
   // Allocate a buffer to hold the new packed cache config.

@@ -10,6 +10,7 @@
 #ifndef LLFS_SLICE_HPP
 #define LLFS_SLICE_HPP
 
+#include <batteries/seq.hpp>
 #include <batteries/slice.hpp>
 
 namespace llfs {

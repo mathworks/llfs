@@ -11,13 +11,13 @@
 #define LLFS_IORING_HPP
 
 #include <llfs/config.hpp>
-
-#ifndef LLFS_DISABLE_IO_URING
+//
 
 #include <llfs/api_types.hpp>
 #include <llfs/buffer.hpp>
 #include <llfs/int_types.hpp>
 #include <llfs/ioring_impl.hpp>
+#include <llfs/logging.hpp>
 #include <llfs/status.hpp>
 #include <llfs/system_config.hpp>
 
@@ -27,11 +27,7 @@
 #include <batteries/static_assert.hpp>
 #include <batteries/syscall_retry.hpp>
 
-#include <llfs/logging.hpp>
-
-#include <sys/ioctl.h>
-#include <sys/stat.h>
-#include <sys/types.h>
+#include <boost/asio/registered_buffer.hpp>
 
 #include <atomic>
 #include <functional>
@@ -80,6 +76,11 @@ class IoRing
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 
+  boost::asio::io_context& get_io_context() const noexcept
+  {
+    return this->impl_->get_io_context();
+  }
+
   /** \brief Wait for I/O completions and run their handlers while work count is non-zero and
    * this->stop() has not been called.
    */
@@ -119,6 +120,7 @@ class IoRing
     this->impl_->post(BATT_FORWARD(handler));
   }
 
+#if 0
   template <typename Handler = void(StatusOr<i32>), typename BufferSequence>
   void submit(BufferSequence&& buffers, Handler&& handler,
               std::function<void(struct io_uring_sqe*, IoRingOpHandler<std::decay_t<Handler>>&)>&&
@@ -126,12 +128,14 @@ class IoRing
   {
     this->impl_->submit(BATT_FORWARD(buffers), BATT_FORWARD(handler), std::move(start_op));
   }
+#endif
 
   void stop() const noexcept
   {
     this->impl_->stop();
   }
 
+#if 0
   StatusOr<usize> register_buffers(batt::BoxedSeq<MutableBuffer>&& buffers,
                                    bool update = false) const noexcept
   {
@@ -164,6 +168,7 @@ class IoRing
   {
     return this->impl_->unregister_fd(user_fd);
   }
+#endif
 
  private:
   explicit IoRing(std::unique_ptr<Impl>&& impl) noexcept;
@@ -295,5 +300,4 @@ class ScopedIoRing::Impl
 
 }  // namespace llfs
 
-#endif  // LLFS_DISABLE_IO_URING
 #endif  // LLFS_IORING_HPP

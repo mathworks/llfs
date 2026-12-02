@@ -11,11 +11,21 @@
 
 #include <llfs/track_fds.hpp>
 
+#include <batteries/config.hpp>
 #include <batteries/finally.hpp>
 #include <batteries/syscall_retry.hpp>
 
+#if BATT_PLATFORM_IS_LINUX
 #include <sys/types.h>
 #include <unistd.h>
+#endif
+
+#if BATT_PLATFORM_IS_WINDOWS
+#include <errhandlingapi.h>
+#include <fcntl.h>
+#include <fileapi.h>
+#include <io.h>
+#endif
 
 namespace llfs {
 
@@ -23,20 +33,238 @@ using ::batt::syscall_retry;
 
 namespace {
 
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+int default_create_mode_for_system() noexcept
+{
+#if BATT_PLATFORM_IS_LINUX
+  return 0644;
+#elif BATT_PLATFORM_IS_WINDOWS
+  return _S_IREAD | _S_IWRITE;
+#else
+#error Define default file creation mode for your platform!
+#endif
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+int platform_close_file(int fd) noexcept
+{
+#if BATT_PLATFORM_IS_LINUX
+  return syscall_retry([&] {
+    return ::close(*fd);
+  });
+
+#elif BATT_PLATFORM_IS_WINDOWS
+  return _close(fd);
+
+#else
+#error Define for your platform!
+#endif
+}
+
+#if BATT_PLATFORM_IS_WINDOWS
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+void init_overlapped_offset(OVERLAPPED* p_out, u64 offset) noexcept
+{
+  std::memset(p_out, 0, sizeof(OVERLAPPED));
+  p_out->Offset = offset & 0xffffffffull;
+  p_out->OffsetHigh = (offset >> 32) & 0xffffffffull;
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status status_from_win32_retval(bool success) noexcept
+{
+  if (!success) {
+    return batt::status_from_last_error(::GetLastError());
+  }
+  return OkStatus();
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+LARGE_INTEGER large_int_from(u64 i) noexcept
+{
+  LARGE_INTEGER l;
+  l.u.LowPart = i & 0xffffffffull;
+  l.u.HighPart = (i >> 32) & 0xffffffffull;
+  return l;
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+StatusOr<HANDLE> handle_from_fd(int fd) noexcept
+{
+  const HANDLE handle = (HANDLE)_get_osfhandle(fd);
+  if (handle == INVALID_HANDLE_VALUE || handle == (HANDLE)(-2)) {
+    return {batt::StatusCode::kInvalidArgument};
+  }
+  return {handle};
+}
+
+#endif
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+StatusOr<usize> platform_read_file(int fd, const MutableBuffer& buffer, u64 offset) noexcept
+{
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#if BATT_PLATFORM_IS_LINUX
+
+  const auto bytes_read = syscall_retry([&] {
+    return ::pread(fd, buffer.data(), buffer.size(), offset);
+  });
+  BATT_REQUIRE_OK(batt::status_from_retval(bytes_read));
+  return bytes_read;
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#elif BATT_PLATFORM_IS_WINDOWS
+
+  BATT_ASSIGN_OK_RESULT(const HANDLE handle, handle_from_fd(fd));
+  DWORD bytes_read = 0;
+  OVERLAPPED opts;
+  init_overlapped_offset(&opts, offset);
+  BATT_REQUIRE_OK(status_from_win32_retval(
+      ::ReadFile(handle, buffer.data(), buffer.size(), &bytes_read, &opts)));
+  return {static_cast<usize>(bytes_read)};
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#else
+#error Define for your platform!
+#endif
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+StatusOr<usize> platform_write_file(int fd, const ConstBuffer& buffer, u64 offset) noexcept
+{
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#if BATT_PLATFORM_IS_LINUX
+
+  const auto bytes_written = syscall_retry([&] {
+    return ::pwrite(fd, buffer.data(), buffer.size(), offset);
+  });
+  BATT_REQUIRE_OK(batt::status_from_retval(bytes_written));
+  return bytes_written;
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#elif BATT_PLATFORM_IS_WINDOWS
+
+  BATT_ASSIGN_OK_RESULT(const HANDLE handle, handle_from_fd(fd));
+  DWORD bytes_written = 0;
+  OVERLAPPED opts;
+  init_overlapped_offset(&opts, offset);
+  BATT_REQUIRE_OK(status_from_win32_retval(
+      ::WriteFile(handle, buffer.data(), buffer.size(), &bytes_written, &opts)));
+  return {static_cast<usize>(bytes_written)};
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#else
+#error Define for your platform!
+#endif
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status platform_set_file_size(int fd, u64 new_size) noexcept
+{
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#if BATT_PLATFORM_IS_LINUX
+
+  BATT_REQUIRE_OK(truncate_fd(fd, size));
+
+  const i64 post_size = syscall_retry([&] {
+    return ::lseek(fd, 0, SEEK_END);
+  });
+  BATT_REQUIRE_OK(batt::status_from_retval(post_size));
+  BATT_CHECK_EQ(post_size, (i64)new_size);
+
+  return OkStatus();
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#elif BATT_PLATFORM_IS_WINDOWS
+
+  BATT_ASSIGN_OK_RESULT(const HANDLE handle, handle_from_fd(fd));
+  BATT_REQUIRE_OK(status_from_win32_retval(
+      ::SetFilePointerEx(handle, large_int_from(new_size), nullptr, FILE_BEGIN)));
+  BATT_REQUIRE_OK(status_from_win32_retval(::SetEndOfFile(handle)));
+
+  return OkStatus();
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#else
+#error Define for your platform!
+#endif
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status platform_delete_file(const char* file_name) noexcept
+{
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#if BATT_PLATFORM_IS_LINUX
+
+  return batt::status_from_retval(syscall_retry([&] {
+    return ::unlink(file_name);
+  }));
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#elif BATT_PLATFORM_IS_WINDOWS
+
+  return status_from_win32_retval(::DeleteFile(file_name));
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#else
+#error Define for your platform!
+#endif
+}
+
 }  //namespace
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 int system_open2(const char* path, int flags)
 {
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#if BATT_PLATFORM_IS_LINUX
   return maybe_track_fd(::open(path, flags));
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#elif BATT_PLATFORM_IS_WINDOWS
+  int fh = -1;
+  const int shflag = _SH_DENYRW;
+  errno_t err = _sopen_s(&fh, path, flags, shflag, default_create_mode_for_system());
+  BATT_CHECK_EQ((err != 0), (fh == -1));
+  return maybe_track_fd(fh);
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#else
+#define Define system_open2 for your platform!
+#endif
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 int system_open3(const char* path, int flags, int mode)
 {
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#if BATT_PLATFORM_IS_LINUX
   return maybe_track_fd(::open(path, flags, mode));
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#elif BATT_PLATFORM_IS_WINDOWS
+  int fh = -1;
+  const int shflag = _SH_DENYNO;
+  errno_t err = _sopen_s(&fh, path, flags, shflag, mode);
+  BATT_CHECK_EQ((err != 0), (fh == -1));
+  return maybe_track_fd(fh);
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+#else
+#define Define system_open3 for your platform!
+#endif
 }
 
 namespace {
@@ -48,16 +276,44 @@ int build_open_flags(OpenForRead open_for_read, OpenForWrite open_for_write,
 {
   int flags = 0;
 
+#if BATT_PLATFORM_IS_WINDOWS
+  flags |= _O_BINARY;
+#endif
+
   if (open_for_read && open_for_write) {
+#if BATT_PLATFORM_IS_LINUX
     flags |= O_RDWR;
+#elif BATT_PLATFORM_IS_WINDOWS
+    flags |= _O_RDWR;
+#else
+#error Define for your platform!
+#endif
   } else if (open_for_read) {
+#if BATT_PLATFORM_IS_LINUX
     flags |= O_RDONLY;
+#elif BATT_PLATFORM_IS_WINDOWS
+    flags |= _O_RDONLY;
+#else
+#error Define for your platform!
+#endif
   } else if (open_for_write) {
+#if BATT_PLATFORM_IS_LINUX
     flags |= O_WRONLY;
+#elif BATT_PLATFORM_IS_WINDOWS
+    flags |= _O_WRONLY;
+#else
+#error Define for your platform!
+#endif
   }
 
   if (open_for_write && open_for_append) {
+#if BATT_PLATFORM_IS_LINUX
     flags |= O_APPEND;
+#elif BATT_PLATFORM_IS_WINDOWS
+    flags |= _O_APPEND;
+#else
+#error Define for your platform!
+#endif
   }
 
   if (open_raw_io) {
@@ -116,11 +372,18 @@ StatusOr<int> create_file_read_write(std::string_view file_name, OpenForAppend o
   int flags = build_open_flags(OpenForRead{true},   //
                                OpenForWrite{true},  //
                                open_for_append,     //
-                               OpenRawIO{false})    //
-              | O_CREAT | O_EXCL | O_TRUNC;
+                               OpenRawIO{false});   //
+
+#if BATT_PLATFORM_IS_LINUX
+  flags |= O_CREAT | O_EXCL | O_TRUNC;
+#elif BATT_PLATFORM_IS_WINDOWS
+  flags |= _O_CREAT | _O_EXCL | _O_TRUNC;
+#else
+#error Define for your platform!
+#endif
 
   const int fd = syscall_retry([&] {
-    return system_open3(std::string(file_name).c_str(), flags, /*mode=*/0644);
+    return system_open3(std::string(file_name).c_str(), flags, default_create_mode_for_system());
   });
   BATT_REQUIRE_OK(batt::status_from_retval(fd));
 
@@ -131,23 +394,24 @@ StatusOr<int> create_file_read_write(std::string_view file_name, OpenForAppend o
 //
 Status truncate_file(std::string_view file_name, u64 size)
 {
+#if BATT_PLATFORM_IS_LINUX
+  const int flags = O_RDWR | O_CREAT;
+#elif BATT_PLATFORM_IS_WINDOWS
+  const int flags = _O_RDWR | _O_CREAT;
+#else
+#error Define for your platform!
+#endif
+
   const int fd = syscall_retry([&] {
-    return system_open3(std::string(file_name).c_str(), O_RDWR | O_CREAT, 0644);
+    return system_open3(std::string(file_name).c_str(), flags, default_create_mode_for_system());
   });
   BATT_REQUIRE_OK(batt::status_from_retval(fd));
 
   auto close_fd = batt::finally([&] {
-    ::close(fd);
+    platform_close_file(fd);
   });
 
-  BATT_REQUIRE_OK(truncate_fd(fd, size));
-
-  const i64 new_size = syscall_retry([&] {
-    return ::lseek(fd, 0, SEEK_END);
-  });
-  BATT_REQUIRE_OK(batt::status_from_retval(new_size));
-
-  BATT_CHECK_EQ(new_size, (i64)size);
+  BATT_REQUIRE_OK(platform_set_file_size(fd, size));
 
   return OkStatus();
 }
@@ -156,10 +420,9 @@ Status truncate_file(std::string_view file_name, u64 size)
 //
 Status truncate_fd(int fd, u64 size)
 {
-  const int retval = syscall_retry([&] {
-    return ::ftruncate(fd, size);
-  });
-  return batt::status_from_retval(retval);
+  BATT_REQUIRE_OK(platform_set_file_size(fd, size));
+
+  return OkStatus();
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
@@ -172,9 +435,7 @@ StatusOr<ConstBuffer> read_file(std::string_view file_name, MutableBuffer buffer
   // Don't leak the file descriptor!
   //
   auto closer = batt::finally([fd] {
-    (void)syscall_retry([&] {
-      return ::close(*fd);
-    });
+    platform_close_file(*fd);
   });
 
   return read_fd(*fd, buffer, offset);
@@ -186,10 +447,7 @@ StatusOr<ConstBuffer> read_fd(int fd, MutableBuffer buffer, u64 offset)
 {
   ConstBuffer contents{buffer.data(), /*size=*/0};
   while (buffer.size() > 0) {
-    const auto bytes_read = syscall_retry([&] {
-      return ::pread(fd, buffer.data(), buffer.size(), offset + contents.size());
-    });
-    BATT_REQUIRE_OK(batt::status_from_retval(bytes_read));
+    BATT_ASSIGN_OK_RESULT(auto bytes_read, platform_read_file(fd, buffer, offset));
 
     // Detect end-of-file.
     //
@@ -199,6 +457,7 @@ StatusOr<ConstBuffer> read_fd(int fd, MutableBuffer buffer, u64 offset)
 
     contents = ConstBuffer{contents.data(), contents.size() + bytes_read};
     buffer += bytes_read;
+    offset += bytes_read;
   }
 
   return contents;
@@ -209,10 +468,7 @@ StatusOr<ConstBuffer> read_fd(int fd, MutableBuffer buffer, u64 offset)
 Status write_fd(int fd, ConstBuffer buffer, u64 offset)
 {
   while (buffer.size() > 0) {
-    const auto bytes_written = syscall_retry([&] {
-      return ::pwrite(fd, buffer.data(), buffer.size(), offset);
-    });
-    BATT_REQUIRE_OK(batt::status_from_retval(bytes_written));
+    BATT_ASSIGN_OK_RESULT(auto bytes_written, platform_write_file(fd, buffer, offset));
 
     // Something has gone wrong...
     //
@@ -231,9 +487,7 @@ Status write_fd(int fd, ConstBuffer buffer, u64 offset)
 //
 Status close_fd(int fd)
 {
-  const int retval = syscall_retry([&] {
-    return ::close(fd);
-  });
+  const int retval = platform_close_file(fd);
   return batt::status_from_retval(retval);
 }
 
@@ -241,9 +495,7 @@ Status close_fd(int fd)
 //
 Status delete_file(std::string_view file_name)
 {
-  return batt::status_from_retval(syscall_retry([&] {
-    return ::unlink(std::string(file_name).c_str());
-  }));
+  return platform_delete_file(std::string(file_name).c_str());
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
@@ -254,7 +506,7 @@ StatusOr<i64> sizeof_file(std::string_view file_name)
   BATT_REQUIRE_OK(fd);
 
   const auto close_fd = batt::finally([fd] {
-    ::close(*fd);
+    platform_close_file(*fd);
   });
 
   return sizeof_fd(*fd);
@@ -289,55 +541,75 @@ StatusOr<i64> sizeof_fd(int fd)
 //
 StatusOr<i32> get_fd_flags(int fd)
 {
+#if BATT_PLATFORM_IS_WINDOWS
+  return {batt::StatusCode::kUnimplemented};
+#else
   const int retval = batt::syscall_retry([&] {
     return ::fcntl(fd, F_GETFD);
   });
   BATT_REQUIRE_OK(batt::status_from_retval(retval));
 
   return retval;
+#endif
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 Status set_fd_flags(int fd, i32 flags)
 {
+#if BATT_PLATFORM_IS_WINDOWS
+  return {batt::StatusCode::kUnimplemented};
+#else
   const int retval = batt::syscall_retry([&] {
     return ::fcntl(fd, F_SETFD, flags);
   });
   return batt::status_from_retval(retval);
+#endif
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 Status update_fd_flags(int fd, EnableFileFlags enable_flags, DisableFileFlags disable_flags)
 {
+#if BATT_PLATFORM_IS_WINDOWS
+  return {batt::StatusCode::kUnimplemented};
+#else
   StatusOr<i32> current_flags = get_fd_flags(fd);
   BATT_REQUIRE_OK(current_flags);
 
   const i32 desired_flags = (*current_flags | i32{enable_flags}) & ~i32{disable_flags};
   return set_fd_flags(fd, desired_flags);
+#endif
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 StatusOr<i32> get_file_status_flags(int fd)
 {
+#if BATT_PLATFORM_IS_WINDOWS
+  return {batt::StatusCode::kUnimplemented};
+#else
   const int retval = batt::syscall_retry([&] {
     return ::fcntl(fd, F_GETFL);
   });
   BATT_REQUIRE_OK(batt::status_from_retval(retval));
 
   return retval;
+#endif
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 Status set_file_status_flags(int fd, i32 flags)
 {
+#if BATT_PLATFORM_IS_WINDOWS
+  return {batt::StatusCode::kUnimplemented};
+#else
   const int retval = batt::syscall_retry([&] {
     return ::fcntl(fd, F_SETFL, flags);
   });
   return batt::status_from_retval(retval);
+#endif
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
@@ -345,11 +617,15 @@ Status set_file_status_flags(int fd, i32 flags)
 Status update_file_status_flags(int fd, EnableFileFlags enable_flags,
                                 DisableFileFlags disable_flags)
 {
+#if BATT_PLATFORM_IS_WINDOWS
+  return {batt::StatusCode::kUnimplemented};
+#else
   StatusOr<i32> current_flags = get_file_status_flags(fd);
   BATT_REQUIRE_OK(current_flags);
 
   const i32 desired_flags = (*current_flags | i32{enable_flags}) & ~i32{disable_flags};
   return set_file_status_flags(fd, desired_flags);
+#endif
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
@@ -377,6 +653,39 @@ Status enable_raw_io_fd(int fd, bool enabled)
   return OkStatus();
 
 #endif  //----- --- -- -  -  -   -
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status file_sync_fd(int fd)
+{
+#if LLFS_PLATFORM_IS_LINUX
+  const int retval = fsync(fd);
+  return batt::status_from_retval(retval);
+
+#elif BATT_PLATFORM_IS_WINDOWS
+  BATT_ASSIGN_OK_RESULT(HANDLE handle, handle_from_fd(fd));
+  return status_from_win32_retval(::FlushFileBuffers(handle));
+
+#else
+#error Unsupported platform!
+#endif
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status file_sync_data_fd(int fd)
+{
+#if LLFS_PLATFORM_IS_LINUX
+  const int retval = fdatasync(fd);
+  return batt::status_from_retval(retval);
+
+#elif BATT_PLATFORM_IS_WINDOWS
+  return file_sync_fd(fd);
+
+#else
+#error Unsupported platform!
+#endif
 }
 
 }  // namespace llfs

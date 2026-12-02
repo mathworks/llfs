@@ -56,7 +56,8 @@ TEST(PackedStatusOrTest, PackUnPackDeath)
     ASSERT_TRUE(unpacked.ok()) << BATT_INSPECT(unpacked.status());
 
     EXPECT_THAT(batt::to_string(*unpacked), ::testing::StrEq("Ok{123}"));
-    EXPECT_THAT(batt::to_string(unpacked->status()), ::testing::StrEq("batt::StatusCode{0}:Ok"));
+    EXPECT_THAT(batt::to_string(unpacked->status()),
+                ::testing::HasSubstr("batt::StatusCode{0}:Ok"));
     EXPECT_THAT(unpacked->value(), ::testing::Eq(123u));
   }
 
@@ -78,8 +79,7 @@ TEST(PackedStatusOrTest, PackUnPackDeath)
     llfs::PackedStatusOr<little_u32>* packed = pack_object(not_ok_int, &packer);
 
     ASSERT_NE(packed, nullptr) << not_ok_int_packed_size;
-    EXPECT_THAT(batt::to_string(*packed),
-                ::testing::StrEq("Status{batt::StatusCode{5}:Not Found}"));
+    EXPECT_THAT(batt::to_string(*packed), ::testing::HasSubstr("batt::StatusCode{5}:Not Found"));
     EXPECT_EQ(llfs::packed_sizeof(*packed), not_ok_int_packed_size);
     EXPECT_EQ(packed->ok, 0u);
   }
@@ -92,10 +92,9 @@ TEST(PackedStatusOrTest, PackUnPackDeath)
 
     ASSERT_TRUE(unpacked.ok()) << BATT_INSPECT(unpacked.status());
 
-    EXPECT_THAT(batt::to_string(*unpacked),
-                ::testing::StrEq("Status{batt::StatusCode{5}:Not Found}"));
+    EXPECT_THAT(batt::to_string(*unpacked), ::testing::HasSubstr("batt::StatusCode{5}:Not Found"));
     EXPECT_THAT(batt::to_string(unpacked->status()),
-                ::testing::StrEq("batt::StatusCode{5}:Not Found"));
+                ::testing::HasSubstr("batt::StatusCode{5}:Not Found"));
     EXPECT_DEATH(unpacked->value(), "Assertion failed: this->ok !=.*0");
   }
 

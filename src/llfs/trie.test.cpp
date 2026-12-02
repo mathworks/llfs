@@ -23,6 +23,7 @@
 #include <llfs/packed_pointer.hpp>
 #include <llfs/packed_seq.hpp>
 
+#include <batteries/bit_ops/bit_count.hpp>
 #include <batteries/compare.hpp>
 #include <batteries/env.hpp>
 #include <batteries/interval.hpp>
@@ -53,7 +54,7 @@ using llfs::PackedBPTrie;
 std::vector<std::string> load_words()
 {
   std::vector<std::string> words;
-  std::string word_file_path = llfs::testing::get_test_data_file_path("words");
+  std::string word_file_path = llfs::testing::get_test_data_file_path("words").string();
   std::ifstream ifs{word_file_path};
   BATT_CHECK(ifs.good()) << BATT_INSPECT_STR(word_file_path);
   std::string word;
@@ -434,8 +435,8 @@ TEST(Trie, VEBLayoutTest)
         unsigned left_id = left(next.id);
         unsigned right_id = right(next.id);
 
-        unsigned left_priority = __builtin_clz(depth(next.id) ^ depth(left_id));
-        unsigned right_priority = __builtin_clz(depth(next.id) ^ depth(right_id));
+        unsigned left_priority = batt::leading_zero_bits(depth(next.id) ^ depth(left_id));
+        unsigned right_priority = batt::leading_zero_bits(depth(next.id) ^ depth(right_id));
 
         heap.emplace_back(Rec{left_id, left_priority});
         std::push_heap(heap.begin(), heap.end());

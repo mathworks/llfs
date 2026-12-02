@@ -61,14 +61,13 @@ macro(LLFS_DefineLibrary TARGET_NAME TARGET_SRCDIR)
     GTest::gmock_main
     OpenSSL::Crypto
     Boost::context
-    Boost::stacktrace_backtrace
-    libbacktrace::libbacktrace
     xxHash::xxhash
-    dl
-    stdc++fs)
+  )
 
-  if (LINUX)
-    set(EXTRA_TEST_DEPS ${EXTRA_TEST_DEPS} libfuse::libfuse)
+  if ("${CMAKE_SYSTEM_NAME}" STREQUAL "Windows")
+    set(EXTRA_TEST_DEPS ${EXTRA_TEST_DEPS} Boost::stacktrace_windbg)
+  elseif ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
+    set(EXTRA_TEST_DEPS ${EXTRA_TEST_DEPS} Boost::stacktrace_backtrace libbacktrace::libbacktrace dl stdc++fs)
   endif()
 
   # Define unit test target
@@ -116,8 +115,10 @@ set(LLFS_Deps
   xxHash::xxhash
 )
 
-if (LINUX)
-  set(LLFS_Deps ${LLFS_Deps} liburing::liburing)
+if ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
+  set(LLFS_Deps ${LLFS_Deps} Boost::stacktrace_backtrace dl)
+elseif ("${CMAKE_SYSTEM_NAME}" STREQUAL "Windows")
+  set(LLFS_Deps ${LLFS_Deps} Boost::stacktrace_windbg)
 endif()
 
 
@@ -125,16 +126,16 @@ LLFS_DefineLibrary(llfs ./llfs ${LLFS_Deps})
 
 #=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
 
-target_link_libraries(
-                      llfs
-                      batteries::batteries
-                      Boost::context
-                      Boost::stacktrace_backtrace
-                      libbacktrace::libbacktrace
-                      CLI11::CLI11
-                      dl
-                      stdc++fs)
+target_link_libraries(llfs
+  batteries::batteries
+  Boost::context
+  libbacktrace::libbacktrace
+  CLI11::CLI11
+)
 
+if ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
+  target_link_libraries(llfs stdc++fs)
+endif()
 
 #=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
 
@@ -146,11 +147,9 @@ set(LLFS_TestDeps
   libbacktrace::libbacktrace
   OpenSSL::Crypto
   CLI11::CLI11
-  dl
-  stdc++fs
 )
 
-if (LINUX)
-  set(LLFS_TestDeps ${LLFS_TestDeps} libfuse::libfuse)
+if ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
+  set(LLFS_TestDeps ${LLFS_TestDeps} libfuse::libfuse dl stdc++fs)
 endif()
 

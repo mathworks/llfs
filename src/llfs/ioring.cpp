@@ -8,11 +8,6 @@
 
 #include <llfs/ioring.hpp>
 //
-
-#include <llfs/config.hpp>
-
-#ifndef LLFS_DISABLE_IO_URING
-
 #include <llfs/logging.hpp>
 
 #include <batteries/assert.hpp>
@@ -111,6 +106,7 @@ void ScopedIoRing::join()
 //
 ScopedIoRing::Impl::~Impl() noexcept
 {
+  LLFS_VLOG(1) << "ScopedIoRing::~Impl";
   this->halt();
   this->join();
 }
@@ -119,6 +115,10 @@ ScopedIoRing::Impl::~Impl() noexcept
 //
 void ScopedIoRing::Impl::io_thread_main()
 {
+  LLFS_VLOG(1) << "entering io::run";
+  auto on_scope_exit = batt::finally([&] {
+    LLFS_VLOG(1) << "io::run returned";
+  });
   Status status = this->io_.run();
   LLFS_VLOG(1) << "ScopedIoRing::io_thread_main() exited with " << BATT_INSPECT(status);
 }
@@ -151,5 +151,3 @@ void ScopedIoRing::Impl::join()
 }
 
 }  // namespace llfs
-
-#endif  // LLFS_DISABLE_IO_URING

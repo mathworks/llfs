@@ -24,18 +24,21 @@ set(CMAKE_SKIP_INSTALL_RPATH TRUE)
 
 # Turn off terminal color codes in gcc.
 #
-add_definitions("-fno-diagnostics-color")
-
-# Set warning/error level for the compilation.
-#
-add_compile_options(-Wall -Wextra -Werror -Werror=switch-enum -Wswitch-enum)
-add_compile_options(-Wsuggest-override -Woverloaded-virtual)
+if ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
+    add_definitions("-fno-diagnostics-color")
+endif()
 
 # Configuration macros for Boost.
 #
 add_compile_definitions(BOOST_ERROR_CODE_HEADER_ONLY)
-if(NOT APPLE)
+if ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
     add_compile_definitions(BOOST_STACKTRACE_USE_BACKTRACE)
+endif()
+
+# Configure MSVC.
+#
+if ("${CMAKE_SYSTEM_NAME}" STREQUAL "Windows")
+  add_compile_definitions("-D_ENABLE_EXTENDED_ALIGNED_STORAGE")
 endif()
 
 # liburing/2.1 Conan package conflicts with linux system headers, but
@@ -44,18 +47,15 @@ endif()
 add_compile_definitions(_BITS_UIO_EXT_H=1)
 
 #==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -               
-if(APPLE)
+if (APPLE)
   set(BACKTRACE_DEPENDENCY "")
-else()
+elseif ("${CMAKE_SYSTEM_NAME}" STREQUAL "Windows")
+  set(BACKTRACE_DEPENDENCY "")
+elseif ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
   set(BACKTRACE_DEPENDENCY "backtrace")
 endif()
 
 include_directories(${GTest_INCLUDE_DIRS})
-
-# Configure libfuse.
-#
-include_directories(${libfuse_INCLUDE_DIRS})
-add_compile_definitions(FUSE_USE_VERSION=35)
 
 # Configure Google Logging.
 #

@@ -13,9 +13,14 @@ namespace llfs {
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-/*static*/ StatusOr<IoRing::File> IoRing::File::open(const IoRing& io_ring,
-                                                     const std::filesystem::path& file_path,
-                                                     OpenRawIO use_raw_io) noexcept
+/*static*/ StatusOr<IoRing::File> IoRing::File::open_with_flags(
+    const IoRing& io_ring,                   //
+    const std::filesystem::path& file_path,  //
+    OpenForRead open_for_read,               //
+    OpenForWrite open_for_write,             //
+    OpenForAppend open_for_append,           //
+    OpenRawIO open_raw_io,                   //
+    OpenForCreate open_for_create) noexcept
 {
   LLFS_VLOG(1) << "entered File::open";
   auto on_scope_exit = batt::finally([&] {
@@ -24,22 +29,36 @@ namespace llfs {
 
   IoRing::File file;
 
-  file.raw_io_ = use_raw_io;
+  file.raw_io_ = open_raw_io;
+
+  boost::asio::file_base::flags flags = [&] {
+    if (open_for_read && open_for_write) {
+      return boost::asio::file_base::read_write;
+    }
+    if (open_for_write) {
+      return boost::asio::file_base::write_only;
+    }
+    BATT_CHECK(open_for_read);
+    return boost::asio::file_base::read_only;
+  }();
+
+  if (open_for_append) {
+    flags |= boost::asio::file_base::append;
+  }
+  if (open_raw_io) {
+    flags |= boost::asio::file_base::sync_all_on_write;
+  }
+  if (open_for_create) {
+    flags |= boost::asio::file_base::create | boost::asio::file_base::exclusive |
+             boost::asio::file_base::truncate;
+  }
 
   try {
-    if (use_raw_io) {
-      file.file_ = boost::asio::random_access_file{
-          io_ring.get_io_context(),
-          file_path.string(),
-          boost::asio::file_base::read_write | boost::asio::file_base::sync_all_on_write,
-      };
-    } else {
-      file.file_ = boost::asio::random_access_file{
-          io_ring.get_io_context(),
-          file_path.string(),
-          boost::asio::file_base::read_write,
-      };
-    }
+    file.file_ = boost::asio::random_access_file{
+        io_ring.get_io_context(),
+        file_path.string(),
+        flags,
+    };
   } catch (const boost::system::system_error& e) {
     return batt::status_from_error_code(e.code());
   } catch (...) {
@@ -98,6 +117,31 @@ Status IoRing::File::close()
 {
   this->file_ = None;
 
+  return OkStatus();
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+StatusOr<u64> IoRing::File::get_file_size() noexcept
+{
+  if (!this->file_) {
+    return {batt::StatusCode::kFailedPrecondition};
+  }
+  boost::system::error_code ec;
+  u64 n = this->file_->size(ec);
+  BATT_REQUIRE_OK(ec);
+  return n;
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status IoRing::File::set_file_size(u64 n) noexcept
+{
+  if (!this->file_) {
+    return {batt::StatusCode::kFailedPrecondition};
+  }
+  boost::system::error_code ec;
+  BATT_REQUIRE_OK(this->file_->resize(n, ec));
   return OkStatus();
 }
 

@@ -1,7 +1,7 @@
 {
   "version": "0.5",
   "requires": [
-    "batteries/0.77.3.dev0+dirty",
+    "batteries/0.78.1",
     "boost/1.90.0",
     "bzip2/1.0.8",
     "cli11/2.5.0",

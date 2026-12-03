@@ -27,8 +27,24 @@ class IoRing::File
  public:
   using Self = File;
 
+  static StatusOr<File> open_with_flags(const IoRing& io_ring,
+                                        const std::filesystem::path& file_path,
+                                        OpenForRead open_for_read, OpenForWrite open_for_write,
+                                        OpenForAppend open_for_append, OpenRawIO open_raw_io,
+                                        OpenForCreate open_for_create) noexcept;
+
+  template <typename... FlagArgs>
   static StatusOr<File> open(const IoRing& io_ring, const std::filesystem::path& file_path,
-                             OpenRawIO use_raw_io) noexcept;
+                             FlagArgs&&... flag_args) noexcept
+  {
+    return Self::open_with_flags(
+        io_ring, file_path,  //
+        batt::get_typed_arg(OpenForRead{true}, BATT_FORWARD(flag_args)...),
+        batt::get_typed_arg(OpenForWrite{true}, BATT_FORWARD(flag_args)...),
+        batt::get_typed_arg(OpenForAppend{false}, BATT_FORWARD(flag_args)...),
+        batt::get_typed_arg(OpenRawIO{false}, BATT_FORWARD(flag_args)...),
+        batt::get_typed_arg(OpenForCreate{false}, BATT_FORWARD(flag_args)...));
+  }
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 
@@ -73,6 +89,14 @@ class IoRing::File
   // Closes the file.  Releases ownership of the file descriptor (fd) and cancels any ongoing I/O.
   //
   Status close();
+
+  /** \brief Returns the size of the file in bytes.
+   */
+  StatusOr<u64> get_file_size() noexcept;
+
+  /** \brief Sets the size of the file in bytes, truncating data or extending with zeros as needed.
+   */
+  Status set_file_size(u64 n) noexcept;
 
  private:
   Optional<boost::asio::random_access_file> file_;

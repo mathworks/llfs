@@ -16,6 +16,9 @@
 #include <llfs/int_types.hpp>
 #include <llfs/status.hpp>
 
+#include <batteries/syscall_retry.hpp>
+#include <batteries/typed_args.hpp>
+
 #include <filesystem>
 #include <string_view>
 
@@ -23,10 +26,19 @@ namespace llfs {
 
 namespace fs = std::filesystem;
 
+BATT_STRONG_TYPEDEF(bool, OpenForCreate);
 BATT_STRONG_TYPEDEF(bool, OpenForRead);
 BATT_STRONG_TYPEDEF(bool, OpenForWrite);
 BATT_STRONG_TYPEDEF(bool, OpenForAppend);
 BATT_STRONG_TYPEDEF(bool, OpenRawIO);
+
+namespace detail {
+
+int build_open_flags(OpenForRead open_for_read, OpenForWrite open_for_write,
+                     OpenForAppend open_for_append, OpenRawIO open_raw_io,
+                     OpenForCreate open_for_create) noexcept;
+
+}
 
 /** \brief Wrapper for all calls to system open; this allows us to track open file descriptors and
  * where they were opened, to detect leaks.
@@ -37,6 +49,25 @@ int system_open2(const char* path, int flags);
  * where they were opened, to detect leaks.
  */
 int system_open3(const char* path, int flags, int mode);
+
+template <typename... Flags>
+StatusOr<int> open_file_with_flags(std::string_view file_name, Flags&&... flag_args) noexcept
+{
+  const int flags = detail::build_open_flags(
+      batt::get_typed_arg(OpenForRead{true}, BATT_FORWARD(flag_args)...),
+      batt::get_typed_arg(OpenForWrite{true}, BATT_FORWARD(flag_args)...),
+      batt::get_typed_arg(OpenForAppend{true}, BATT_FORWARD(flag_args)...),
+      batt::get_typed_arg(OpenRawIO{false}, BATT_FORWARD(flag_args)...),
+      batt::get_typed_arg(OpenForCreate{false}, BATT_FORWARD(flag_args)...));
+
+  const int fd = batt::syscall_retry([&] {
+    return system_open2(std::string(file_name).c_str(), flags);
+  });
+
+  BATT_REQUIRE_OK(batt::status_from_retval(fd));
+
+  return fd;
+}
 
 StatusOr<int> open_file_read_only(std::string_view file_name,
                                   OpenRawIO open_raw_io = OpenRawIO{false});

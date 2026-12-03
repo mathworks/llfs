@@ -267,12 +267,13 @@ int system_open3(const char* path, int flags, int mode)
 #endif
 }
 
-namespace {
+namespace detail {
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 int build_open_flags(OpenForRead open_for_read, OpenForWrite open_for_write,
-                     OpenForAppend open_for_append, OpenRawIO open_raw_io)
+                     OpenForAppend open_for_append, OpenRawIO open_raw_io,
+                     OpenForCreate open_for_create) noexcept
 {
   int flags = 0;
 
@@ -324,19 +325,30 @@ int build_open_flags(OpenForRead open_for_read, OpenForWrite open_for_write,
 #endif
   }
 
+  if (open_for_create) {
+#if BATT_PLATFORM_IS_LINUX
+    flags |= O_CREAT | O_EXCL | O_TRUNC;
+#elif BATT_PLATFORM_IS_WINDOWS
+    flags |= _O_CREAT | _O_EXCL | _O_TRUNC;
+#else
+#error Define for your platform!
+#endif
+  }
+
   return flags;
 }
 
-}  //namespace
+}  //namespace detail
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 StatusOr<int> open_file_read_only(std::string_view file_name, OpenRawIO open_raw_io)
 {
-  int flags = build_open_flags(OpenForRead{true},     //
-                               OpenForWrite{false},   //
-                               OpenForAppend{false},  //
-                               open_raw_io);
+  int flags = detail::build_open_flags(OpenForRead{true},     //
+                                       OpenForWrite{false},   //
+                                       OpenForAppend{false},  //
+                                       open_raw_io,           //
+                                       OpenForCreate{false});
 
   const int fd = syscall_retry([&] {
     return system_open2(std::string(file_name).c_str(), flags);
@@ -352,10 +364,11 @@ StatusOr<int> open_file_read_only(std::string_view file_name, OpenRawIO open_raw
 StatusOr<int> open_file_read_write(std::string_view file_name, OpenForAppend open_for_append,
                                    OpenRawIO open_raw_io)
 {
-  int flags = build_open_flags(OpenForRead{true},   //
-                               OpenForWrite{true},  //
-                               open_for_append,     //
-                               open_raw_io);
+  int flags = detail::build_open_flags(OpenForRead{true},   //
+                                       OpenForWrite{true},  //
+                                       open_for_append,     //
+                                       open_raw_io,         //
+                                       OpenForCreate{false});
 
   const int fd = syscall_retry([&] {
     return system_open2(std::string(file_name).c_str(), flags);
@@ -369,18 +382,11 @@ StatusOr<int> open_file_read_write(std::string_view file_name, OpenForAppend ope
 //
 StatusOr<int> create_file_read_write(std::string_view file_name, OpenForAppend open_for_append)
 {
-  int flags = build_open_flags(OpenForRead{true},   //
-                               OpenForWrite{true},  //
-                               open_for_append,     //
-                               OpenRawIO{false});   //
-
-#if BATT_PLATFORM_IS_LINUX
-  flags |= O_CREAT | O_EXCL | O_TRUNC;
-#elif BATT_PLATFORM_IS_WINDOWS
-  flags |= _O_CREAT | _O_EXCL | _O_TRUNC;
-#else
-#error Define for your platform!
-#endif
+  int flags = detail::build_open_flags(OpenForRead{true},     //
+                                       OpenForWrite{true},    //
+                                       open_for_append,       //
+                                       OpenRawIO{false},      //
+                                       OpenForCreate{true});  //
 
   const int fd = syscall_retry([&] {
     return system_open3(std::string(file_name).c_str(), flags, default_create_mode_for_system());

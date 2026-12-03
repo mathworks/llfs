@@ -72,7 +72,7 @@ Status initialize_log_device2(RawBlockFile& file, const IoRingLogConfig2& config
 IoRingLogDevice2Factory::~IoRingLogDevice2Factory() noexcept
 {
   if (this->fd_ != -1) {
-    ::close(this->fd_);
+    close_fd(this->fd_).IgnoreError();
   }
 }
 

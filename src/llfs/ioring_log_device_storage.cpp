@@ -17,7 +17,7 @@ namespace llfs {
     MaxQueueDepth entries, int fd)
 {
   BATT_ASSIGN_OK_RESULT(IoRing io_ring, IoRing::make_new(entries));
-  BATT_ASSIGN_OK_RESULT(IoRing::File file, IoRing::File::open(io_ring, fd));
+  BATT_ASSIGN_OK_RESULT(IoRing::File file, IoRing::File::from_fd(io_ring, fd));
 
   return DefaultIoRingLogDeviceStorage{std::move(io_ring), std::move(file)};
 }

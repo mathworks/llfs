@@ -70,6 +70,32 @@ namespace llfs {
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
+/*static*/ StatusOr<IoRing::File> IoRing::File::from_fd(const IoRing& io_ring, int fd) noexcept
+{
+  StatusOr<boost::asio::random_access_file::native_handle_type> handle =
+#if BATT_PLATFORM_IS_LINUX
+      fd;
+#elif BATT_PLATFORM_IS_WINDOWS
+      detail::handle_from_fd(fd);
+#else
+#error Define for your platform!
+#endif
+
+  IoRing::File file;
+
+  try {
+    file.file_ = boost::asio::random_access_file{io_ring.get_io_context(), *handle};
+  } catch (const boost::system::system_error& e) {
+    return batt::status_from_error_code(e.code());
+  } catch (...) {
+    return {batt::StatusCode::kUnknown};
+  }
+
+  return file;
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
 Status IoRing::File::write_all(i64 offset, ConstBuffer buffer)
 {
   while (buffer.size() != 0) {

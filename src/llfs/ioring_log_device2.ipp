@@ -10,6 +10,8 @@
 #ifndef LLFS_IORING_LOG_DEVICE2_IPP
 #define LLFS_IORING_LOG_DEVICE2_IPP
 
+#include "ioring_log_device2.hpp"
+
 #include <llfs/data_reader.hpp>
 #include <llfs/slot_writer.hpp>
 
@@ -78,10 +80,18 @@ inline Status IoRingLogDriver2<StorageT>::open() noexcept
 
   this->initialize_handler_memory_pool();
 
-  BATT_REQUIRE_OK(this->storage_.register_fd());
-  BATT_REQUIRE_OK(this->storage_.register_buffers(
-      seq::single_item(MutableBuffer{this->control_block_memory_.get(), this->data_page_size_}) |
-      seq::boxed()));
+  // TODO [tastolfi 2026-12-03] maybe bring this back on Linux/io_uring?
+  // BATT_REQUIRE_OK(this->storage_.register_fd());
+
+  std::array<MutableBuffer, 1> buf_slice = {
+      MutableBuffer{this->control_block_memory_.get(), this->data_page_size_},
+  };
+
+  BATT_ASSIGN_OK_RESULT(Slice<const MutableRegisteredBuffer> rbuf_slice,
+                        this->storage_.register_buffers(as_slice(buf_slice)));
+
+  BATT_CHECK_EQ(rbuf_slice.size(), 1);
+  this->control_block_registered_buffer_ = rbuf_slice[0];
 
   LLFS_VLOG(1) << "starting event loop";
 
@@ -688,8 +698,8 @@ void IoRingLogDriver2<StorageT>::start_control_block_update(
   this->metrics_.total_write_count.add(1);
   this->metrics_.control_block_write_count.add(1);
 
-  this->storage_.async_write_some_fixed(
-      this->config_.control_block_offset, this->control_block_buffer_, /*buf_index=*/0,
+  this->storage_.async_write_some(  //
+      this->config_.control_block_offset, this->control_block_registered_buffer_,
       this->make_write_handler([](Self* this_, StatusOr<i32> result) {
         this_->handle_control_block_update(result);
       }));

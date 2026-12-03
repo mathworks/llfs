@@ -401,6 +401,11 @@ class IoRingLogDriver2
    */
   ConstBuffer control_block_buffer_;
 
+  /** \brief The data buffer used to write updates to the control block; points at
+   * this->control_block_memory_.
+   */
+  ConstRegisteredBuffer control_block_registered_buffer_;
+
   /** \brief Pointer to initialized control block for the log.
    */
   PackedLogControlBlock2* control_block_ = nullptr;
@@ -458,7 +463,7 @@ class BasicIoRingLogDevice2
   explicit BasicIoRingLogDevice2(const IoRingLogConfig2& config,
                                  const LogDeviceRuntimeOptions& options,
                                  StorageT&& storage) noexcept
-      : Super{RingBuffer::TempFile{.byte_size = BATT_CHECKED_CAST(usize, config.log_capacity)},
+      : Super{BufferSize{BATT_CHECKED_CAST(usize, config.log_capacity)},  //
               config, options, std::move(storage)}
   {
   }

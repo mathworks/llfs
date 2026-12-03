@@ -72,9 +72,9 @@ struct FileOffsetPtr {
   FileOffsetPtr<const PackedConfigSlot&> get_slot(usize index) const
   {
     BATT_STATIC_ASSERT_TYPE_EQ(std::decay_t<T>, PackedConfigBlock);
-    BATT_CHECK_LT(index, this->object.slots.size());
+    BATT_CHECK_LT(index, this->object.slots().size());
 
-    const PackedConfigSlot& slot_ref = this->object.slots[index];
+    const PackedConfigSlot& slot_ref = this->object.slots()[index];
 
     return FileOffsetPtr<const PackedConfigSlot&>{
         slot_ref,
@@ -85,9 +85,9 @@ struct FileOffsetPtr {
   FileOffsetPtr<PackedConfigSlot&> mutable_slot(usize index) const
   {
     BATT_STATIC_ASSERT_TYPE_EQ(std::decay_t<T>, PackedConfigBlock);
-    BATT_CHECK_LT(index, this->object.slots.size());
+    BATT_CHECK_LT(index, this->object.slots().size());
 
-    PackedConfigSlot& slot_ref = this->object.slots[index];
+    PackedConfigSlot& slot_ref = this->object.slots()[index];
 
     return FileOffsetPtr<PackedConfigSlot&>{
         slot_ref,

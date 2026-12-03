@@ -63,6 +63,10 @@ int platform_close_file(int fd) noexcept
 #endif
 }
 
+}  // namespace
+
+namespace detail {
+
 #if BATT_PLATFORM_IS_WINDOWS
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
@@ -104,8 +108,11 @@ StatusOr<HANDLE> handle_from_fd(int fd) noexcept
   return {handle};
 }
 
-#endif
+#endif  // BATT_PLATFORM_IS_WINDOWS
 
+}  // namespace detail
+
+namespace {
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 StatusOr<usize> platform_read_file(int fd, const MutableBuffer& buffer, u64 offset) noexcept
@@ -122,11 +129,11 @@ StatusOr<usize> platform_read_file(int fd, const MutableBuffer& buffer, u64 offs
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #elif BATT_PLATFORM_IS_WINDOWS
 
-  BATT_ASSIGN_OK_RESULT(const HANDLE handle, handle_from_fd(fd));
+  BATT_ASSIGN_OK_RESULT(const HANDLE handle, detail::handle_from_fd(fd));
   DWORD bytes_read = 0;
   OVERLAPPED opts;
-  init_overlapped_offset(&opts, offset);
-  BATT_REQUIRE_OK(status_from_win32_retval(
+  detail::init_overlapped_offset(&opts, offset);
+  BATT_REQUIRE_OK(detail::status_from_win32_retval(
       ::ReadFile(handle, buffer.data(), buffer.size(), &bytes_read, &opts)));
   return {static_cast<usize>(bytes_read)};
 
@@ -152,11 +159,11 @@ StatusOr<usize> platform_write_file(int fd, const ConstBuffer& buffer, u64 offse
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #elif BATT_PLATFORM_IS_WINDOWS
 
-  BATT_ASSIGN_OK_RESULT(const HANDLE handle, handle_from_fd(fd));
+  BATT_ASSIGN_OK_RESULT(const HANDLE handle, detail::handle_from_fd(fd));
   DWORD bytes_written = 0;
   OVERLAPPED opts;
-  init_overlapped_offset(&opts, offset);
-  BATT_REQUIRE_OK(status_from_win32_retval(
+  detail::init_overlapped_offset(&opts, offset);
+  BATT_REQUIRE_OK(detail::status_from_win32_retval(
       ::WriteFile(handle, buffer.data(), buffer.size(), &bytes_written, &opts)));
   return {static_cast<usize>(bytes_written)};
 
@@ -186,10 +193,10 @@ Status platform_set_file_size(int fd, u64 new_size) noexcept
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #elif BATT_PLATFORM_IS_WINDOWS
 
-  BATT_ASSIGN_OK_RESULT(const HANDLE handle, handle_from_fd(fd));
-  BATT_REQUIRE_OK(status_from_win32_retval(
-      ::SetFilePointerEx(handle, large_int_from(new_size), nullptr, FILE_BEGIN)));
-  BATT_REQUIRE_OK(status_from_win32_retval(::SetEndOfFile(handle)));
+  BATT_ASSIGN_OK_RESULT(const HANDLE handle, detail::handle_from_fd(fd));
+  BATT_REQUIRE_OK(detail::status_from_win32_retval(
+      ::SetFilePointerEx(handle, detail::large_int_from(new_size), nullptr, FILE_BEGIN)));
+  BATT_REQUIRE_OK(detail::status_from_win32_retval(::SetEndOfFile(handle)));
 
   return OkStatus();
 
@@ -213,7 +220,7 @@ Status platform_delete_file(const char* file_name) noexcept
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #elif BATT_PLATFORM_IS_WINDOWS
 
-  return status_from_win32_retval(::DeleteFile(file_name));
+  return detail::status_from_win32_retval(::DeleteFile(file_name));
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #else
@@ -670,8 +677,8 @@ Status file_sync_fd(int fd)
   return batt::status_from_retval(retval);
 
 #elif BATT_PLATFORM_IS_WINDOWS
-  BATT_ASSIGN_OK_RESULT(HANDLE handle, handle_from_fd(fd));
-  return status_from_win32_retval(::FlushFileBuffers(handle));
+  BATT_ASSIGN_OK_RESULT(HANDLE handle, detail::handle_from_fd(fd));
+  return detail::status_from_win32_retval(::FlushFileBuffers(handle));
 
 #else
 #error Unsupported platform!

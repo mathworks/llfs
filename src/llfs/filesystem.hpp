@@ -22,9 +22,11 @@
 #include <filesystem>
 #include <string_view>
 
-namespace llfs {
+#if BATT_PLATFORM_IS_WINDOWS
+#include <windows.h>
+#endif
 
-namespace fs = std::filesystem;
+namespace llfs {
 
 BATT_STRONG_TYPEDEF(bool, OpenForCreate);
 BATT_STRONG_TYPEDEF(bool, OpenForRead);
@@ -38,7 +40,21 @@ int build_open_flags(OpenForRead open_for_read, OpenForWrite open_for_write,
                      OpenForAppend open_for_append, OpenRawIO open_raw_io,
                      OpenForCreate open_for_create) noexcept;
 
-}
+//+++++++++++-+-+--+----- --- -- -  -  -   -
+#if BATT_PLATFORM_IS_WINDOWS
+
+void init_overlapped_offset(OVERLAPPED* p_out, u64 offset) noexcept;
+
+Status status_from_win32_retval(bool success) noexcept;
+
+LARGE_INTEGER large_int_from(u64 i) noexcept;
+
+StatusOr<HANDLE> handle_from_fd(int fd) noexcept;
+
+#endif  // BATT_PLATFORM_IS_WINDOWS
+//+++++++++++-+-+--+----- --- -- -  -  -   -
+
+}  // namespace detail
 
 /** \brief Wrapper for all calls to system open; this allows us to track open file descriptors and
  * where they were opened, to detect leaks.

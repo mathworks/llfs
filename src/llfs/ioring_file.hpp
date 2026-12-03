@@ -46,6 +46,8 @@ class IoRing::File
         batt::get_typed_arg(OpenForCreate{false}, BATT_FORWARD(flag_args)...));
   }
 
+  static StatusOr<File> from_fd(const IoRing& io_ring, int fd) noexcept;
+
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 
   // All offsets and buffers sizes must be aligned to 2^(this value).

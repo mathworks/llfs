@@ -101,7 +101,7 @@ void IoRingImpl::reset() noexcept
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-StatusOr<Slice<MutableRegisteredBuffer>> IoRingImpl::register_buffers(
+StatusOr<Slice<const MutableRegisteredBuffer>> IoRingImpl::register_buffers(
     const Slice<MutableBuffer>& buffers) noexcept
 {
   if (!this->io_ || !this->io_exec_) {
@@ -132,7 +132,7 @@ StatusOr<Slice<MutableRegisteredBuffer>> IoRingImpl::register_buffers(
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-StatusOr<Slice<MutableRegisteredBuffer>> IoRingImpl::get_registered_buffers() noexcept
+StatusOr<Slice<const MutableRegisteredBuffer>> IoRingImpl::get_registered_buffers() noexcept
 {
   if (!this->io_ || !this->io_exec_) {
     return {batt::StatusCode::kFailedPrecondition};

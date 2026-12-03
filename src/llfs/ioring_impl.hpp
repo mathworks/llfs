@@ -85,10 +85,10 @@ class IoRingImpl
   /** \brief Register buffers for faster I/O.  Automatically un-registers the previous set of
    * buffers.
    */
-  StatusOr<Slice<MutableRegisteredBuffer>> register_buffers(
+  StatusOr<Slice<const MutableRegisteredBuffer>> register_buffers(
       const Slice<MutableBuffer>& buffers) noexcept;
 
-  StatusOr<Slice<MutableRegisteredBuffer>> get_registered_buffers() noexcept;
+  StatusOr<Slice<const MutableRegisteredBuffer>> get_registered_buffers() noexcept;
 
   Status unregister_buffers() noexcept;
 

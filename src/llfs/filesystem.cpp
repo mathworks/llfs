@@ -338,7 +338,7 @@ int build_open_flags(OpenForRead open_for_read, OpenForWrite open_for_write,
   return flags;
 }
 
-}  //namespace detail
+}  // namespace detail
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //

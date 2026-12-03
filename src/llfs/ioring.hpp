@@ -135,40 +135,21 @@ class IoRing
     this->impl_->stop();
   }
 
-#if 0
-  StatusOr<usize> register_buffers(batt::BoxedSeq<MutableBuffer>&& buffers,
-                                   bool update = false) const noexcept
+  StatusOr<Slice<const MutableRegisteredBuffer>> register_buffers(
+      const Slice<MutableBuffer>& buffers) const noexcept
   {
-    return this->impl_->register_buffers(std::move(buffers), update);
+    return this->impl_->register_buffers(buffers);
   }
 
-  /** \brief Unregisters all currently registered buffers.
-   */
+  StatusOr<Slice<const MutableRegisteredBuffer>> get_registered_buffers() const noexcept
+  {
+    return this->impl_->get_registered_buffers();
+  }
+
   Status unregister_buffers() const noexcept
   {
     return this->impl_->unregister_buffers();
   }
-
-  /** \brief Registers the given file descriptor with the io_uring in kernel space, speeding
-   * performance for repeated access to the same file.
-   *
-   * \return the "user_fd" that should be used to achieve faster syscalls in the future.
-   */
-  StatusOr<i32> register_fd(i32 system_fd) const noexcept
-  {
-    return this->impl_->register_fd(system_fd);
-  }
-
-  /** \brief Unregisters the given "user_fd" that was previously returned by a call to
-   * `IoRing::register_fd`.
-   *
-   * Behavior is undefined if a user_fd obtained from one IoRing is handed to another!
-   */
-  Status unregister_fd(i32 user_fd) const noexcept
-  {
-    return this->impl_->unregister_fd(user_fd);
-  }
-#endif
 
  private:
   explicit IoRing(std::unique_ptr<Impl>&& impl) noexcept;

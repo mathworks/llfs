@@ -87,7 +87,7 @@ inline Status IoRingLogDriver2<StorageT>::open() noexcept
       MutableBuffer{this->control_block_memory_.get(), this->data_page_size_},
   };
 
-  BATT_ASSIGN_OK_RESULT(Slice<const MutableRegisteredBuffer> rbuf_slice,
+  BATT_ASSIGN_OK_RESULT(Slice<const typename StorageT::MutableRegisteredBuffer> rbuf_slice,
                         this->storage_.register_buffers(as_slice(buf_slice)));
 
   BATT_CHECK_EQ(rbuf_slice.size(), 1);

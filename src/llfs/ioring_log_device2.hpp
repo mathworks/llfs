@@ -404,7 +404,7 @@ class IoRingLogDriver2
   /** \brief The data buffer used to write updates to the control block; points at
    * this->control_block_memory_.
    */
-  ConstRegisteredBuffer control_block_registered_buffer_;
+  typename StorageT::ConstRegisteredBuffer control_block_registered_buffer_;
 
   /** \brief Pointer to initialized control block for the log.
    */

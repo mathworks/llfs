@@ -28,6 +28,9 @@ namespace llfs {
 class DefaultIoRingLogDeviceStorage
 {
  public:
+  using ConstRegisteredBuffer = ::llfs::ConstRegisteredBuffer;
+  using MutableRegisteredBuffer = ::llfs::MutableRegisteredBuffer;
+
   /** \brief Creates a new IoRing with the specified queue depth, wraps it in a
    * DefaultIoRingLogDeviceStorage, and returns the result.
    *

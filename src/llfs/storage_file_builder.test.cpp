@@ -312,7 +312,8 @@ TEST_F(StorageFileBuilderTest, WriteReadFile)
       llfs::Status status = llfs::enable_raw_io_fd(*test_fd, /*enabled=*/true);
       EXPECT_TRUE(status.ok()) << BATT_INSPECT(status);
     }
-    llfs::IoRingRawBlockFile test_file{llfs::IoRing::File{ioring->get_io_ring(), *test_fd}};
+    llfs::IoRingRawBlockFile test_file{
+        BATT_OK_RESULT_OR_PANIC(llfs::IoRing::File::from_fd(ioring->get_io_ring(), *test_fd))};
 
     const auto page_device_options = llfs::PageDeviceConfigOptions{
         .uuid = llfs::None,
@@ -403,7 +404,8 @@ TEST_F(StorageFileBuilderTest, WriteReadManyPackedConfigs)
     llfs::Status status = llfs::enable_raw_io_fd(*test_fd, /*enabled=*/true);
     EXPECT_TRUE(status.ok()) << BATT_INSPECT(status);
   }
-  llfs::IoRingRawBlockFile test_file{llfs::IoRing::File{ioring->get_io_ring(), *test_fd}};
+  llfs::IoRingRawBlockFile test_file{
+      BATT_OK_RESULT_OR_PANIC(llfs::IoRing::File::from_fd(ioring->get_io_ring(), *test_fd))};
 
   // Write random data to test storage file to eliminate drool from causing false test passes
   //

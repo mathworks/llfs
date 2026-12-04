@@ -37,6 +37,9 @@ class StorageSimulation;
 class SimulatedLogDeviceStorage
 {
  public:
+  using ConstRegisteredBuffer = ::llfs::ConstBuffer;
+  using MutableRegisteredBuffer = ::llfs::MutableBuffer;
+
   static i64 new_id()
   {
     static std::atomic<i64> next_{0};
@@ -358,9 +361,10 @@ class SimulatedLogDeviceStorage
     return batt::OkStatus();
   }
 
-  StatusOr<usize> register_buffers(batt::BoxedSeq<MutableBuffer>&&, bool = false) const noexcept
+  StatusOr<Slice<const MutableRegisteredBuffer>> register_buffers(
+      const Slice<MutableBuffer>& buffers) const noexcept
   {
-    return {0};
+    return {buffers};
   }
 
   Status close()
@@ -401,16 +405,6 @@ class SimulatedLogDeviceStorage
 
   template <typename Handler>
   void async_write_some(i64 file_offset, const ConstBuffer& data, Handler&& handler)
-  {
-    this->impl_->async_write_some(file_offset, data, BATT_FORWARD(handler));
-  }
-
-  // The buf_index arg here isn't used by the simulated impl, but it is needed by the other type
-  // used to instantiate IoRingLogDriver, DefaultIoRingLogDeviceStorage.
-  //
-  template <typename Handler = void(StatusOr<i32>)>
-  void async_write_some_fixed(i64 file_offset, const ConstBuffer& data, i32 /*buf_index*/,
-                              Handler&& handler)
   {
     this->impl_->async_write_some(file_offset, data, BATT_FORWARD(handler));
   }

@@ -209,7 +209,7 @@ void StorageFileBuilder::Transaction::abort()
 
   // Revert the packed slot count.
   //
-  this->config_block_.slots.item_count -= this->n_slots_added_;
+  this->config_block_.slots().item_count -= this->n_slots_added_;
 
   if (this->payload_overflow_) {
     this->builder_.finalize_config_block();

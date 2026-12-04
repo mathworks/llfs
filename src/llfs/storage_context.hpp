@@ -102,6 +102,13 @@ class StorageContext : public batt::RefCounted<StorageContext>
   //
   Status add_existing_named_file(std::string&& file_name, i64 start_offset = 0);
 
+  // Convenience overload.
+  //
+  Status add_existing_named_file(const std::filesystem::path& file_path, i64 start_offset = 0)
+  {
+    return this->add_existing_named_file(file_path.string(), start_offset);
+  }
+
   // Creates a new file with the given name by invoking the passed `initializer` function to build
   // storage objects.
   //

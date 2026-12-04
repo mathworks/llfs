@@ -44,7 +44,9 @@ Status StorageContext::add_existing_named_file(std::string&& file_name, i64 star
   StatusOr<int> fd = open_file_read_write(file_name, OpenForAppend{false}, OpenRawIO{true});
   BATT_REQUIRE_OK(fd);
 
-  IoRingRawBlockFile file{IoRing::File{*this->io_ring_, *fd}};
+  BATT_ASSIGN_OK_RESULT(IoRing::File ioring_file, IoRing::File::from_fd(*this->io_ring_, *fd));
+
+  IoRingRawBlockFile file{std::move(ioring_file)};
   StatusOr<std::vector<std::unique_ptr<StorageFileConfigBlock>>> config_blocks =
       read_storage_file(file, start_offset);
   BATT_REQUIRE_OK(config_blocks);
@@ -59,11 +61,10 @@ Status StorageContext::add_new_file(const std::string& file_name,
                                     const std::function<Status(StorageFileBuilder&)>& initializer)
 {
   {
-    BATT_ASSIGN_OK_RESULT(
-        std::unique_ptr<IoRingRawBlockFile> file,
-        IoRingRawBlockFile::open(*this->io_ring_, file_name.c_str(),
-                                 /*flags=*/O_RDWR | O_CREAT | O_EXCL | O_DIRECT | O_SYNC,
-                                 /*mode=*/S_IRUSR | S_IWUSR));
+    BATT_ASSIGN_OK_RESULT(std::unique_ptr<IoRingRawBlockFile> file,
+                          IoRingRawBlockFile::open(
+                              *this->io_ring_, std::filesystem::path{file_name}, OpenForRead{true},
+                              OpenForWrite{true}, OpenForCreate{true}, OpenRawIO{true}));
 
     StorageFileBuilder builder{*file, /*base_offset=*/0};
 

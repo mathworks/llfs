@@ -91,10 +91,10 @@ StatusOr<FileOffsetPtr<PackedConfigT&>> StorageFileBuilder::Transaction::add_con
   packed_config->slot_i = 0;
   packed_config->n_slots = sizeof(PackedConfigT) / sizeof(PackedConfigSlot);
 
-  this->config_block_.slots.item_count += packed_config->n_slots;
+  this->config_block_.slots().item_count += packed_config->n_slots;
 
   FileOffsetPtr<PackedConfigSlot&> p_slot = this->p_config_block_.mutable_slot(
-      this->config_block_.slots.item_count - packed_config->n_slots);
+      this->config_block_.slots().item_count - packed_config->n_slots);
 
   this->n_slots_added_ += packed_config->n_slots;
 

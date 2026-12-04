@@ -85,12 +85,8 @@ StatusOr<std::unique_ptr<IoRingLogDevice2Factory>> recover_storage_object(
     const batt::SharedPtr<StorageContext>& /*storage_context*/, const std::string& file_name,
     const FileOffsetPtr<const PackedLogDeviceConfig2&>& p_config, LogDeviceRuntimeOptions options)
 {
-  const int flags = O_DIRECT | O_SYNC | O_RDWR;
-
-  int fd = batt::syscall_retry([&] {
-    return ::open(file_name.c_str(), flags);
-  });
-  BATT_REQUIRE_OK(batt::status_from_retval(fd));
+  BATT_ASSIGN_OK_RESULT(int fd, open_file_with_flags(file_name, OpenForRead{true},
+                                                     OpenForWrite{true}, OpenRawIO{true}));
 
   return std::make_unique<IoRingLogDevice2Factory>(fd, p_config, options);
 }

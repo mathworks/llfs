@@ -154,7 +154,7 @@ class IoRingLogDevice2SimTest : public ::testing::Test
     explicit Scenario(usize seed, GlobalTestGoals& goals) noexcept
         : goals{goals}
         , seed{seed}
-        , rng{this->seed}
+        , rng{static_cast<u32>(this->seed)}
         , sim{batt::StateMachineEntropySource{
               /*entropy_fn=*/[this](usize min_value, usize max_value) -> usize {
                 std::uniform_int_distribution<usize> pick_value{min_value, max_value};

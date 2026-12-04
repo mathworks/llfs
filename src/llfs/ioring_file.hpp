@@ -83,10 +83,18 @@ class IoRing::File
   //
   Status write_all(i64 offset, ConstBuffer buffer);
 
+  // Registered buffer version of write_all.
+  //
+  Status write_all(i64 offset, ConstRegisteredBuffer buffer);
+
   // Fills `buffer` with data read from the file at the given byte `offset`.  Blocking call
   // (using batt::Task::await).
   //
   Status read_all(i64 offset, MutableBuffer buffer);
+
+  // Registered buffer version of read_all.
+  //
+  Status read_all(i64 offset, MutableRegisteredBuffer buffer);
 
   // Closes the file.  Releases ownership of the file descriptor (fd) and cancels any ongoing I/O.
   //
@@ -100,7 +108,16 @@ class IoRing::File
    */
   Status set_file_size(u64 n) noexcept;
 
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
  private:
+  template <typename ConstBufferT>
+  Status write_all_impl(i64 offset, ConstBufferT buffer);
+
+  template <typename MutableBufferT>
+  Status read_all_impl(i64 offset, MutableBufferT buffer);
+
+  //+++++++++++-+-+--+----- --- -- -  -  -   -
+
   Optional<boost::asio::random_access_file> file_;
   OpenRawIO raw_io_{false};
 };

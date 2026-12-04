@@ -97,7 +97,8 @@ namespace llfs {
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-Status IoRing::File::write_all(i64 offset, ConstBuffer buffer)
+template <typename ConstBufferT>
+Status IoRing::File::write_all_impl(i64 offset, ConstBufferT buffer)
 {
   while (buffer.size() != 0) {
     if (this->raw_io_) {
@@ -116,7 +117,8 @@ Status IoRing::File::write_all(i64 offset, ConstBuffer buffer)
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-Status IoRing::File::read_all(i64 offset, MutableBuffer buffer)
+template <typename MutableBufferT>
+Status IoRing::File::read_all_impl(i64 offset, MutableBufferT buffer)
 {
   while (buffer.size() != 0) {
     LLFS_DVLOG(1) << "IoRing::File::read_all about to async_read_some; " << BATT_INSPECT(offset)
@@ -136,6 +138,34 @@ Status IoRing::File::read_all(i64 offset, MutableBuffer buffer)
     buffer += *n_read;
   }
   return batt::OkStatus();
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status IoRing::File::write_all(i64 offset, ConstBuffer buffer)
+{
+  return this->write_all_impl(offset, buffer);
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status IoRing::File::write_all(i64 offset, ConstRegisteredBuffer buffer)
+{
+  return this->write_all_impl(offset, buffer);
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status IoRing::File::read_all(i64 offset, MutableBuffer buffer)
+{
+  return this->read_all_impl(offset, buffer);
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+Status IoRing::File::read_all(i64 offset, MutableRegisteredBuffer buffer)
+{
+  return this->read_all_impl(offset, buffer);
 }
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -

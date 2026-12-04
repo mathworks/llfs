@@ -1512,7 +1512,7 @@ TEST_F(VolumeSimTest, RecoverySimulation)
 TEST_F(VolumeSimTest, ConcurrentAppendJobs)
 {
   for (usize seed = 0; seed < 256; ++seed) {
-    std::mt19937 rng{seed};
+    std::mt19937 rng{static_cast<u32>(seed)};
 
     llfs::StorageSimulation sim{batt::StateMachineEntropySource{
         /*entropy_fn=*/[&rng](usize min_value, usize max_value) -> usize {

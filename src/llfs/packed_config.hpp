@@ -25,6 +25,8 @@
 
 namespace llfs {
 
+#pragma pack(push, 1)
+
 struct PackedConfigSlotBase {
   struct Tag {
     static constexpr u16 kNone = 0;           //
@@ -74,7 +76,11 @@ struct PackedConfigSlotBase {
   }
 };
 
+#pragma pack(pop)
+
 BATT_STATIC_ASSERT_EQ(sizeof(PackedConfigSlotBase), 4);
+
+#pragma pack(push, 1)
 
 struct PackedConfigSlotHeader : PackedConfigSlotBase {
   // The globally unique identifier of this object.
@@ -82,13 +88,19 @@ struct PackedConfigSlotHeader : PackedConfigSlotBase {
   PackedUUID uuid;
 };
 
+#pragma pack(pop)
+
 BATT_STATIC_ASSERT_EQ(sizeof(PackedConfigSlotHeader), 20);
+
+#pragma pack(push, 1)
 
 struct PackedConfigSlot : PackedConfigSlotHeader {
   static constexpr usize kSize = 64;
 
   little_u8 reserved1_[kSize - sizeof(PackedConfigSlotHeader)];
 };
+
+#pragma pack(pop)
 
 BATT_STATIC_ASSERT_EQ(sizeof(PackedConfigSlot), PackedConfigSlot::kSize);
 
@@ -98,6 +110,8 @@ std::ostream& operator<<(std::ostream& out, const PackedConfigSlot& slot);
 //
 template <typename T>
 struct PackedConfigTagFor;
+
+#pragma pack(push, 1)
 
 //=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
 //
@@ -187,6 +201,8 @@ struct alignas(kDirectIOBlockAlign) PackedConfigBlock {
     return crc64.checksum();
   }
 };
+
+#pragma pack(pop)
 
 BATT_STATIC_ASSERT_EQ(sizeof(PackedConfigBlock), PackedConfigBlock::kSize);
 

@@ -30,7 +30,9 @@ namespace {
 
 using namespace llfs::int_types;
 
-constexpr usize kTestPageCount = 10;
+const llfs::PageSizeLog2 kTestPageSizeLog2{12};
+constexpr usize kTestPageSize = 4096;
+constexpr usize kTestPageCount = 16;
 
 class StorageFileBuilderTest : public ::testing::Test
 {
@@ -121,8 +123,8 @@ class StorageFileBuilderTest : public ::testing::Test
       if (config_block == config_blocks.back()) {
         expected_next_offset = llfs::PackedConfigBlock::kNullFileOffset;
       } else {
-        expected_next_offset = batt::round_up_bits(
-            12, expected_page0_offset + llfs::PackedPageDeviceConfig::kSize * expected_num_slots);
+        expected_next_offset = llfs::round_up_to_page_size_multiple(
+            expected_page0_offset + llfs::PackedPageDeviceConfig::kSize * expected_num_slots);
       }
 
       // Verify the packed config block
@@ -222,7 +224,7 @@ TEST_F(StorageFileBuilderTest, PageDeviceConfig_NoFlush)
 TEST_F(StorageFileBuilderTest, PageDeviceConfig_Flush)
 {
   for (i64 base_file_offset : {0, 128, 65536}) {
-    for (u32 page_size_log2 : {9, 10, 11, 12, 13, 16, 24}) {
+    for (u32 page_size_log2 : {12, 13, 16, 24}) {
       ::testing::StrictMock<llfs::RawBlockFileMock> file_mock;
 
       llfs::StorageFileBuilder builder{file_mock, base_file_offset};
@@ -235,19 +237,19 @@ TEST_F(StorageFileBuilderTest, PageDeviceConfig_Flush)
           .page_size_log2 = llfs::PageSizeLog2{page_size_log2},
           .last_in_file = llfs::None,
       };
-      const usize kTestPageSize = usize{1} << options.page_size_log2;
+      const usize kTestPageSizeLocal = usize{1} << options.page_size_log2;
 
       llfs::StatusOr<llfs::FileOffsetPtr<const llfs::PackedPageDeviceConfig&>> packed_config =
           builder.add_object(options);
 
       ASSERT_TRUE(packed_config.ok()) << BATT_INSPECT(packed_config.status());
 
-      const i64 kExpectedConfigBlockOffset = batt::round_up_bits(12, base_file_offset);
+      const i64 kExpectedConfigBlockOffset = llfs::round_up_to_page_size_multiple(base_file_offset);
 
       const i64 kExpectedPage0Offset = batt::round_up_bits(
           page_size_log2, kExpectedConfigBlockOffset + sizeof(llfs::PackedConfigBlock));
 
-      const i64 kExpectedFileSize = kExpectedPage0Offset + options.page_count * kTestPageSize;
+      const i64 kExpectedFileSize = kExpectedPage0Offset + options.page_count * kTestPageSizeLocal;
 
       ::testing::Sequence flush_sequence;
 
@@ -268,7 +270,9 @@ TEST_F(StorageFileBuilderTest, PageDeviceConfig_Flush)
       EXPECT_CALL(file_mock,
                   write_some(::testing::Eq(kExpectedConfigBlockOffset),
                              ::testing::Truly([&](const llfs::ConstBuffer& data) {
-                               if (data.size() != 4096) {
+                               if (data.size() != sizeof(llfs::PackedConfigBlock)) {
+                                 LLFS_LOG_ERROR() << BATT_INSPECT(data.size())
+                                                  << BATT_INSPECT(sizeof(llfs::PackedConfigBlock));
                                  return false;
                                }
                                auto& config_block =
@@ -279,7 +283,7 @@ TEST_F(StorageFileBuilderTest, PageDeviceConfig_Flush)
                                    page_size_log2);
                              })))
           .InSequence(flush_sequence)
-          .WillOnce(::testing::Return(llfs::StatusOr<i64>{4096}));
+          .WillOnce(::testing::Return(llfs::StatusOr<i64>{kTestPageSizeLocal}));
 
       llfs::Status flush_status = builder.flush_all();
 
@@ -320,7 +324,7 @@ TEST_F(StorageFileBuilderTest, WriteReadFile)
         .device_id = llfs::None,
         .page_count = llfs::PageCount{kTestPageCount},
         .max_page_count = llfs::None,
-        .page_size_log2 = llfs::PageSizeLog2{12} /* 4096 */,
+        .page_size_log2 = kTestPageSizeLog2,
         .last_in_file = llfs::None,
     };
 

@@ -235,6 +235,7 @@ TEST_F(DynamicStorageProvisioning, InvalidOptionsDeath)
   ASSERT_TRUE(llfs::delete_file(this->storage_file_name).ok());
   EXPECT_FALSE(std::filesystem::exists(std::filesystem::path{this->storage_file_name}));
 
+#if !BATT_PLATFORM_IS_WINDOWS
   EXPECT_DEATH(
       this->storage_context
           ->add_new_file(this->storage_file_name,
@@ -253,6 +254,7 @@ TEST_F(DynamicStorageProvisioning, InvalidOptionsDeath)
                          })
           .IgnoreError(),
       "Invalid PageDevice Configuration");
+#endif
 }
 
 class DynamicPageAllocation

@@ -22,6 +22,8 @@
 
 namespace llfs {
 
+#pragma pack(push, 1)
+
 //=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
 //
 struct PackedArrayBase {
@@ -59,7 +61,11 @@ struct PackedArrayBase {
   }
 };
 
+#pragma pack(pop)
+
 static_assert(sizeof(PackedArrayBase) == 8);
+
+#pragma pack(push, 1)
 
 //=#=#==#==#===============+=+=+=+=++=++++++++++++++-++-+--+-+----+---------------
 //
@@ -170,6 +176,8 @@ struct PackedArray : PackedArrayBase {
     };
   }
 };
+
+#pragma pack(pop)
 
 template <typename T>
 inline auto as_seq(const PackedArray<T>& packed)

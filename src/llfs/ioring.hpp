@@ -120,16 +120,6 @@ class IoRing
     this->impl_->post(BATT_FORWARD(handler));
   }
 
-#if 0
-  template <typename Handler = void(StatusOr<i32>), typename BufferSequence>
-  void submit(BufferSequence&& buffers, Handler&& handler,
-              std::function<void(struct io_uring_sqe*, IoRingOpHandler<std::decay_t<Handler>>&)>&&
-                  start_op) const noexcept
-  {
-    this->impl_->submit(BATT_FORWARD(buffers), BATT_FORWARD(handler), std::move(start_op));
-  }
-#endif
-
   void stop() const noexcept
   {
     this->impl_->stop();

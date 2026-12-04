@@ -60,9 +60,9 @@ namespace llfs {
         flags,
     };
   } catch (const boost::system::system_error& e) {
-    return batt::status_from_error_code(e.code());
+    BATT_FAIL_WITH_CODE(batt::status_from_error_code(e.code()));
   } catch (...) {
-    return {batt::StatusCode::kUnknown};
+    BATT_FAIL_WITH_CODE(batt::StatusCode::kUnknown);
   }
 
   return file;
@@ -80,15 +80,16 @@ namespace llfs {
 #else
 #error Define for your platform!
 #endif
+  BATT_REQUIRE_OK(handle);
 
   IoRing::File file;
 
   try {
     file.file_ = boost::asio::random_access_file{io_ring.get_io_context(), *handle};
   } catch (const boost::system::system_error& e) {
-    return batt::status_from_error_code(e.code());
+    BATT_FAIL_WITH_CODE(batt::status_from_error_code(e.code())) << BATT_INSPECT(e.what());
   } catch (...) {
-    return {batt::StatusCode::kUnknown};
+    BATT_FAIL_WITH_CODE(batt::StatusCode::kUnknown);
   }
 
   return file;

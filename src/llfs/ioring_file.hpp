@@ -159,77 +159,11 @@ template <typename MutableBufferSequence, typename Handler>
 inline void IoRing::File::async_read_some(i64 offset, MutableBufferSequence&& buffers,
                                           Handler&& handler)
 {
-#if 1
   BATT_CHECK(this->file_);
 
   this->file_->async_read_some_at(BATT_CHECKED_CAST(u64, offset), BATT_FORWARD(buffers),
                                   detail::wrap_ioring_file_handler(BATT_FORWARD(handler)));
-
-#else
-  LLFS_DVLOG(1) << "async_read_some(mulitple buffers)";
-  this->io_ring_impl_->submit(
-      BATT_FORWARD(buffers), BATT_FORWARD(handler),
-      [offset, this](struct io_uring_sqe* sqe, auto& op) {
-        if (this->registered_fd_ == -1) {
-          io_uring_prep_readv(sqe, this->fd_, op.iov_, op.iov_count_, offset);
-        } else {
-          io_uring_prep_readv(sqe, this->registered_fd_, op.iov_, op.iov_count_, offset);
-          sqe->flags |= IOSQE_FIXED_FILE;
-        }
-      });
-#endif
 }
-
-#if 0
-
-//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
-//
-template <typename Handler>
-inline void IoRing::File::async_read_some(i64 offset, const MutableBuffer& buffer,
-                                          Handler&& handler)
-{
-  static const std::vector<MutableBuffer> empty;
-
-  LLFS_DVLOG(1) << "async_read_some(single buffer)";
-  this->io_ring_impl_->submit(
-      empty, BATT_FORWARD(handler),
-      [&buffer, offset, this](struct io_uring_sqe* sqe, auto& /*op*/) {
-        if (this->registered_fd_ == -1) {
-          io_uring_prep_read(sqe, this->fd_, buffer.data(), buffer.size(), offset);
-          LLFS_DVLOG(1) << "async_read_some - NOT registered fd " << BATT_INSPECT(int(sqe->flags));
-        } else {
-          LLFS_DVLOG(1) << "async_read_some - registered fd";
-          io_uring_prep_read(sqe, this->registered_fd_, buffer.data(), buffer.size(), offset);
-          sqe->flags |= IOSQE_FIXED_FILE;
-        }
-      });
-}
-
-//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
-//
-template <typename Handler>
-inline void IoRing::File::async_read_some_fixed(i64 offset, const MutableBuffer& buffer,
-                                                int buf_index, Handler&& handler)
-{
-  static const std::vector<MutableBuffer> empty;
-
-  LLFS_DVLOG(1) << "async_read_some(single buffer)";
-  this->io_ring_impl_->submit(
-      empty, BATT_FORWARD(handler),
-      [&buffer, offset, buf_index, this](struct io_uring_sqe* sqe, auto& /*op*/) {
-        if (this->registered_fd_ == -1) {
-          io_uring_prep_read_fixed(sqe, this->fd_, buffer.data(), buffer.size(), offset, buf_index);
-          LLFS_DVLOG(1) << "async_read_some - NOT registered fd " << BATT_INSPECT(int(sqe->flags));
-        } else {
-          LLFS_DVLOG(1) << "async_read_some - registered fd";
-          io_uring_prep_read_fixed(sqe, this->registered_fd_, buffer.data(), buffer.size(), offset,
-                                   buf_index);
-          sqe->flags |= IOSQE_FIXED_FILE;
-        }
-      });
-}
-
-#endif
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
@@ -237,70 +171,11 @@ template <typename ConstBufferSequence, typename Handler>
 inline void IoRing::File::async_write_some(i64 offset, ConstBufferSequence&& buffers,
                                            Handler&& handler)
 {
-#if 1
   BATT_CHECK(this->file_);
 
   this->file_->async_write_some_at(BATT_CHECKED_CAST(u64, offset), BATT_FORWARD(buffers),
                                    detail::wrap_ioring_file_handler(BATT_FORWARD(handler)));
-
-#else
-  this->io_ring_impl_->submit(
-      BATT_FORWARD(buffers), BATT_FORWARD(handler),
-      [offset, this](struct io_uring_sqe* sqe, auto& op) {
-        if (this->registered_fd_ == -1) {
-          io_uring_prep_writev(sqe, this->fd_, op.iov_, op.iov_count_, offset);
-        } else {
-          io_uring_prep_writev(sqe, this->registered_fd_, op.iov_, op.iov_count_, offset);
-          sqe->flags |= IOSQE_FIXED_FILE;
-        }
-      });
-#endif
 }
-
-#if 0
-
-//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
-//
-template <typename Handler>
-inline void IoRing::File::async_write_some(i64 offset, const ConstBuffer& buffer, Handler&& handler)
-{
-  static const std::vector<ConstBuffer> empty;
-
-  this->io_ring_impl_->submit(
-      empty, BATT_FORWARD(handler),
-      [&buffer, offset, this](struct io_uring_sqe* sqe, auto& /*op*/) {
-        if (this->registered_fd_ == -1) {
-          io_uring_prep_write(sqe, this->fd_, buffer.data(), buffer.size(), offset);
-        } else {
-          io_uring_prep_write(sqe, this->registered_fd_, buffer.data(), buffer.size(), offset);
-          sqe->flags |= IOSQE_FIXED_FILE;
-        }
-      });
-}
-
-//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
-//
-template <typename Handler>
-inline void IoRing::File::async_write_some_fixed(i64 offset, const ConstBuffer& buffer,
-                                                 int buf_index, Handler&& handler)
-{
-  static const std::vector<ConstBuffer> empty;
-
-  this->io_ring_impl_->submit(
-      empty, BATT_FORWARD(handler),
-      [&buffer, buf_index, offset, this](struct io_uring_sqe* sqe, auto& /*op*/) {
-        if (this->registered_fd_ == -1) {
-          io_uring_prep_write_fixed(sqe, this->fd_, buffer.data(), buffer.size(), offset,
-                                    buf_index);
-        } else {
-          io_uring_prep_write_fixed(sqe, this->registered_fd_, buffer.data(), buffer.size(), offset,
-                                    buf_index);
-          sqe->flags |= IOSQE_FIXED_FILE;
-        }
-      });
-}
-
-#endif
 
 }  // namespace llfs
 

@@ -230,6 +230,58 @@ Status platform_delete_file(const char* file_name) noexcept
 
 }  //namespace
 
+#if BATT_PLATFORM_IS_WINDOWS
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+DWORD desired_access_from_flags(int flags) noexcept
+{
+  DWORD result = 0;
+
+  if ((flags & _O_RDWR) == _O_RDWR) {
+    result |= (GENERIC_READ | GENERIC_WRITE);
+  } else if ((flags & _O_RDONLY) == _O_RDONLY) {
+    result |= GENERIC_READ;
+  } else if ((flags & _O_WRONLY) == _O_WRONLY) {
+    result |= GENERIC_WRITE;
+  }
+
+  return result;
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+DWORD share_mode_from_flags(int flags [[maybe_unused]]) noexcept
+{
+  return FILE_SHARE_DELETE | FILE_SHARE_READ | FILE_SHARE_WRITE;
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+DWORD creation_disposition_from_flags(int flags) noexcept
+{
+  if ((flags & (_O_CREAT | _O_EXCL | _O_TRUNC)) == (_O_CREAT | _O_EXCL | _O_TRUNC)) {
+    return CREATE_NEW;
+  }
+  if ((flags & _O_CREAT) == _O_CREAT) {
+    return CREATE_ALWAYS;
+  }
+  return OPEN_EXISTING;
+}
+
+//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
+//
+DWORD flags_and_attributes_from_flags(int flags) noexcept
+{
+  // TODO [tastolfi 2026-12-04] FILE_FLAG_NO_BUFFERING, FILE_FLAG_WRITE_THROUGH
+  // TODO [tastolfi 2026-12-04] FILE_FLAG_SEQUENTIAL_SCAN?
+  // TODO [tastolfi 2026-12-04] FILE_FLAG_RANDOM_ACCESS?
+
+  return FILE_FLAG_OVERLAPPED | FILE_FLAG_POSIX_SEMANTICS;
+}
+
+#endif  // BATT_PLATFORM_IS_WINDOWS
+
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
 int system_open2(const char* path, int flags)
@@ -240,11 +292,19 @@ int system_open2(const char* path, int flags)
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #elif BATT_PLATFORM_IS_WINDOWS
-  int fh = -1;
-  const int shflag = _SH_DENYRW;
-  errno_t err = _sopen_s(&fh, path, flags, shflag, default_create_mode_for_system());
-  BATT_CHECK_EQ((err != 0), (fh == -1));
-  return maybe_track_fd(fh);
+  const HANDLE handle = ::CreateFileA(path,                                    //
+                                      desired_access_from_flags(flags),        //
+                                      share_mode_from_flags(flags),            //
+                                      /*security=*/nullptr,                    //
+                                      creation_disposition_from_flags(flags),  //
+                                      flags_and_attributes_from_flags(flags),  //
+                                      /*template_file=*/nullptr);
+  if (handle == nullptr) {
+    LLFS_VLOG(1) << "CreateFileA failed:" << BATT_INSPECT_STR(path)
+                 << BATT_INSPECT(batt::status_from_last_error(::GetLastError()));
+    return -1;
+  }
+  return _open_osfhandle(reinterpret_cast<intptr_t>(handle), flags);
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #else
@@ -262,11 +322,19 @@ int system_open3(const char* path, int flags, int mode)
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #elif BATT_PLATFORM_IS_WINDOWS
-  int fh = -1;
-  const int shflag = _SH_DENYNO;
-  errno_t err = _sopen_s(&fh, path, flags, shflag, mode);
-  BATT_CHECK_EQ((err != 0), (fh == -1));
-  return maybe_track_fd(fh);
+  const HANDLE handle = ::CreateFileA(path,                                    //
+                                      desired_access_from_flags(flags),        //
+                                      share_mode_from_flags(flags),            //
+                                      /*security=*/nullptr,                    //
+                                      creation_disposition_from_flags(flags),  //
+                                      flags_and_attributes_from_flags(flags),  //
+                                      /*template_file=*/nullptr);
+  if (handle == nullptr) {
+    LLFS_VLOG(1) << "CreateFileA failed:" << BATT_INSPECT_STR(path)
+                 << BATT_INSPECT(batt::status_from_last_error(::GetLastError()));
+    return -1;
+  }
+  return _open_osfhandle(reinterpret_cast<intptr_t>(handle), flags);
 
   //+++++++++++-+-+--+----- --- -- -  -  -   -
 #else

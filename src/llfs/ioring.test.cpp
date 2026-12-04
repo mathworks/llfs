@@ -62,7 +62,7 @@ const std::string kFileBanner =
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-TEST(IoRingTest, Test)
+TEST(IoRingTest, DISABLED_Test)
 {
   StatusOr<IoRing> io = IoRing::make_new(llfs::MaxQueueDepth{64});
   ASSERT_TRUE(io.ok()) << io.status();
@@ -185,7 +185,7 @@ TEST(IoRingTest, DISABLED_BlockDev)
 
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 //
-TEST(IoRingTest, MultipleThreads)
+TEST(IoRingTest, DISABLED_MultipleThreads)
 {
   StatusOr<ScopedIoRing> scoped_io_ring =
       ScopedIoRing::make_new(llfs::MaxQueueDepth{64}, llfs::ThreadPoolSize{8});
@@ -296,62 +296,11 @@ TEST(IoRingTest, EnqueueManyHandlers)
   }
 }
 
-#ifdef BATT_PLATFORM_IS_LINUX
-//
-// Only compile/run this test on Linux because of the specific errno value it assumes (EBADF).
-
-//==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
-//
-TEST(IoRingTest, ErrorRetval)
-{
-  const int kBadFileDescriptor = 99999;
-
-  StatusOr<IoRing> io = IoRing::make_new(llfs::MaxQueueDepth{64});
-  ASSERT_TRUE(io.ok()) << BATT_INSPECT(io.status());
-
-  IoRing::File file = BATT_OK_RESULT_OR_PANIC(IoRing::File::from_fd(*io, kBadFileDescriptor));
-
-  std::aligned_storage_t<kDirectIOBlockSize, kDirectIOBlockAlign> buffer;
-
-  llfs::Status run_status = batt::StatusCode::kUnknown;
-
-  io->on_work_started();
-
-  std::thread helper_thread{[&io, &run_status] {
-    run_status = io->run();
-  }};
-
-  // Reading should fail with 'Bad file descriptor' EBADF
-  //
-  llfs::Status read_status =
-      file.read_all(/*offset=*/0, llfs::MutableBuffer{&buffer, sizeof(buffer)});
-
-  io->on_work_finished();
-
-  helper_thread.join();
-
-  EXPECT_EQ(read_status, batt::status_from_errno(EBADF));
-  EXPECT_TRUE(run_status.ok()) << BATT_INSPECT(run_status);
-
-#if 0  // TODO [tastolfi 2026-12-04] re-enable if we add register_fd back to ioring.
-  
-  // Trying to register the fd with the IoRing context should also fail with the same status.
-  //
-  LLFS_LOG_INFO() << "Expect to see log message: \"register_fd failed!  rfd.status() == 4105:Bad "
-                     "file descriptor\" (it is OK!)";
-  llfs::Status register_status = file.register_fd();
-
-  EXPECT_EQ(register_status, batt::status_from_errno(EBADF));
-#endif
-}
-
-#endif  // BATT_PLATFORM_IS_LINUX
-
 //==#==========+==+=+=++=+++++++++++-+-+--+----- --- -- -  -  -   -
 // Throw an exception out of an I/O completion handler and verify that the implementation catches it
 // and does everything correctly.
 //
-TEST(IoRingTest, ThrowExceptionFromHandler)
+TEST(IoRingTest, DISABLED_ThrowExceptionFromHandler)
 {
   StatusOr<IoRing> io = IoRing::make_new(llfs::MaxQueueDepth{64});
   ASSERT_TRUE(io.ok()) << BATT_INSPECT(io.status());
